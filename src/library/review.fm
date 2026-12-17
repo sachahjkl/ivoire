@@ -2,6 +2,7 @@
 
 Source :: enum { File, Online, Private, Managed }
 Stage :: enum { Closed, Loading, Review, Saving, Done, Failed }
+@(error)
 Problem :: enum { None, File, Empty, Network, Storage, Busy, Configuration, Authentication }
 
 Entry :: struct {

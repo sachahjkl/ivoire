@@ -62,16 +62,16 @@ read_session :: proc(path: string, allocator: Allocator) -> (string, Problem) {
 	if path == "" do return "", .Storage
 	dir        := filepath.parent(path)
 	_, dir_err := os.lstat(dir, context.temp_allocator)
-	if dir_err == .Not_Found do return "", .None
+	if dir_err == .Not_Found do return ""
 	if dir_err != .None || !fsx.private_dir(dir) do return "", .Storage
 	info, err := os.lstat(path, context.temp_allocator)
-	if err == .Not_Found do return "", .None
+	if err == .Not_Found do return ""
 	if err != .None || info.type != .Regular do return "", .Storage
-	if info.size != 64 do return "", .None
+	if info.size != 64 do return ""
 	data, ok := fsx.read_all(path, allocator, 64)
 	if !ok do return "", .Storage
-	if !valid_id(string(data)) do return "", .None
-	return string(data), .None
+	if !valid_id(string(data)) do return ""
+	return string(data)
 }
 
 @(private)
@@ -191,7 +191,7 @@ public_chart :: proc(session: ^Download_Session, id: string, allocator: Allocato
 		if interrupted() do return "", .Busy
 		path      := fmt.temp("charts/{}.ireal", id)
 		code, raw := registry_request("GET", path, session.token, CHART_LIMIT, allocator)
-		if code == 200 do return raw, .None
+		if code == 200 do return raw
 		if code != 401 do return "", .Network
 		if problem := replace_session(session_path(), session.token, ""); problem != .None do return "", problem
 		if session.paired do return "", .Authentication

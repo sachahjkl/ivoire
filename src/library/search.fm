@@ -40,5 +40,5 @@ search_key :: proc(text: string, allocator: Allocator, boundaries: []int = nil) 
 	}
 
 	if len(boundaries) != 0 { boundaries[size] = len(text) }
-	return string(data[:size]), .None
+	return string(data[:size])
 }

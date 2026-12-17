@@ -9,6 +9,8 @@ Use one continuous walnut frame around the window. A brass line follows the insi
 outer bevel. Recess the score, register and key bed into the same side rails. Leave the top
 and bottom controls inside the frame so the trim never looks like a clickable control.
 Keep the instrument, practice mode and repertoire independent. The workshop plays any chart.
+Search edits take effect immediately. Copy the selection into the window queue before a cut changes the field.
+The next event poll publishes that copy even if the search text has changed again.
 Categories describe the music, not the controls. Preserve collection names supplied by the
 player, across searches and transpositions. Never infer jazz from a chord or the export format.
 Mount the title and transposition above the score. Hold the curved edges of the sheet under

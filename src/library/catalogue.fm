@@ -46,7 +46,7 @@ catalogue_get :: proc(private_url, path: string, limit: int, allocator: Allocato
 	url := private_url == "" ?REGISTRY: private_url
 	code, data, err := http.get(fmt.temp("{}/{}", url, path), request_options(limit), allocator)
 	if err != .None || code != 200 do return "", .Network
-	return string(data), .None
+	return string(data)
 }
 
 @(private)
@@ -90,7 +90,7 @@ parse_index :: proc(text: string, allocator: Allocator) -> ([]Entry, Problem) {
 	}
 
 	if rows.count == 0 do return nil, .Empty
-	return rows.data[:rows.count], .None
+	return rows.data[:rows.count]
 }
 
 @(private)
@@ -116,5 +116,5 @@ download_entry :: proc(entry: Entry, private_url: string, session: ^Download_Ses
 	if entry_id(raw, context.temp_allocator) != entry.id do return "", .Network
 	song := split_song(raw)
 	if song.title != entry.title || song.composer != entry.composer || song.music == "" do return "", .Network
-	return raw, .None
+	return raw
 }

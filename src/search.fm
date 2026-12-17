@@ -128,7 +128,7 @@ cancel_search_input :: proc() {
 }
 
 search_copy :: proc(text: string) {
-	if search.window != nil { platform.set_clipboard(search.window, text) }
+	_ = platform.clipboard_set_later(search.window, {.text})
 }
 
 search_sync_cursor :: proc() {

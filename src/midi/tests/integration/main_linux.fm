@@ -91,7 +91,7 @@ test_virtual_duplex :: proc(t: ^testing.T) {
 patchbay :: proc(command: []string) -> bool {
 	child, err := os.process_start({.command, stdout = os.stdout, stderr = os.stderr})
 	if err != .None do return false
-	defer os.process_close(&child)
+	defer _ = os.process_close(&child)
 	result, wait_err := os.process_wait(&child, 2 * temporal.Second)
 	if wait_err == .Timeout {
 		_    = os.process_kill(&child)
