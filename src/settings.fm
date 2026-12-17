@@ -365,7 +365,7 @@ test_settings_reopen :: proc() -> bool {
 	ui.set_partial_redraw(&s.state, true)
 	layout := layout_for(WINDOW_SIZE, 1, ui.zoom(&s.state))
 
-	// Compare settings with the same glyph coverage before and after reopening.
+	// Populate the glyph atlas before exercising partial redraw.
 	for frame in 0..<SMOKE_FRAMES {
 		pending := surface.drawing.glyphs_pending
 		render_piano(WINDOW_SIZE, layout, false)
@@ -377,8 +377,6 @@ test_settings_reopen :: proc() -> bool {
 		font.slug_atlas_wait(&surface.fonts)
 	}
 
-	expected := render.read_pixels(&surface.renderer)
-	defer memory.free(expected, context.allocator)
 	s.events = {{kind = .Key_Press, key = .Escape}}
 	render_piano(WINDOW_SIZE, layout, false)
 	s.events = nil
@@ -388,6 +386,11 @@ test_settings_reopen :: proc() -> bool {
 	render_piano(WINDOW_SIZE, layout, false)
 	actual := render.read_pixels(&surface.renderer)
 	defer memory.free(actual, context.allocator)
+	// Use a full redraw of the same layout as the reference for the first reopened frame.
+	ui.set_partial_redraw(&s.state, false)
+	render_piano(WINDOW_SIZE, layout, false)
+	expected := render.read_pixels(&surface.renderer)
+	defer memory.free(expected, context.allocator)
 	if len(expected) != WINDOW_SIZE.x * WINDOW_SIZE.y * 4 || len(actual) != len(expected) { return false }
 
 	for b, i in expected {

@@ -186,6 +186,8 @@ the piano and settings, save on a worker and use the standard per-user folders.
 The piano and settings share a render target. A piano frame replaces the pixels
 that Trame tracks for partial redraw. Repaint the entire first settings frame
 after the piano, even when the controls and window size did not change.
+Compare that first frame with a full redraw of the same reopened settings.
+The layout before closing can use different text measurements after a zoom change.
 Keep licence verification, trial status and signed updates in the same settings
 surface. Never replace a package managed by Nix. Trust only signed releases for
 the matching product and platform. Keep development builds outside automatic installs.
@@ -200,6 +202,8 @@ Treat the search field as an editor from the moment the Songbook opens. Preserve
 case and keep the caret visible. Keep selection and undo history separate from the result cursor.
 Use Trame's single-line editor. Route text editing before piano shortcuts. Up and Down move
 between results. Left and Right edit the query. Keep clipboard access off the interface thread.
+The offscreen check uses the process clipboard. Before it reads or replaces copied text,
+it pumps the window on Linux and waits for the clipboard worker on Windows.
 Ignore case, accents and punctuation variants when matching titles. Map each match back to
 the original text so the highlight stays aligned with accents and apostrophes.
 Constant row height lets the view address any visible row directly from a pixel offset without
