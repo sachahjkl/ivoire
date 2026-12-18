@@ -541,13 +541,19 @@ test_songbook :: proc() {
 	press(.Home)
 	press(.Right, ctrl + shift)
 	assert(ui.line_edit_selection(&search.field) == "Blue")
+
+	finish_copy :: proc(window: ^platform.Window) {
+		#if target.OS == .Windows {
+			assert(platform.clipboard_worker_wait(5 * time.Second))
+		} else {
+			_ = platform.poll_events(window, false)
+		}
+	}
 	press(.C, ctrl)
-
-	// The frame queues clipboard writes for the next platform poll.
-	for event in platform.poll_events(window, false) { _ = route_search(event, WINDOW_SIZE) }
-
+	finish_copy(window)
 	assert(platform.get_clipboard(window, context.temp_allocator) == "Blue")
 	press(.X, ctrl)
+	finish_copy(window)
 	assert(search_query() == " Bóssa")
 	press(.Z, ctrl)
 	assert(search_query() == "Blue Bóssa")

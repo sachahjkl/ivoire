@@ -13,6 +13,8 @@ to practise reading the score. Underline the current chord without tinting the p
 Use the full computer key map in Piano settings. Show the current chord markers and key
 bindings without playing audio. Derive contrast from the palette, including in dark mode.
 Keep the instrument, practice mode and repertoire independent. The workshop plays any chart.
+Search edits take effect immediately. Queue the selection before a cut changes the field.
+The clipboard receives the queued text even if the search text changes again.
 Categories describe the music, not the controls. Preserve collection names supplied by the
 player, across searches and transpositions. Never infer jazz from a chord or the export format.
 Mount the title and transposition above the score. Hold the curved edges of the sheet under
@@ -55,6 +57,7 @@ converts to the endpoint format. Prime the queue before playback and after each 
 Reserve three device periods so a late wake need not interrupt the next period.
 Use actual queued frames for the score clock, not the requested buffer size.
 Build and test each desktop package on its target system before publishing it.
+Use the same optimized application build for the distribution test and the desktop archive.
 The piano register opens a dropdown. Start with the Steinway B. Let the player switch between
 the Steinway B, Yamaha C5, Knight upright and Kawai grand during a song. Keep each sounding
 voice tied to its own recordings until release. Rhodes and organ remain separate register keys.
@@ -202,6 +205,8 @@ the piano and settings, save on a worker and use the standard per-user folders.
 The piano and settings share a render target. A piano frame replaces the pixels
 that Trame tracks for partial redraw. Repaint the entire first settings frame
 after the piano, even when the controls and window size did not change.
+Compare that first frame with a full redraw of the same reopened settings.
+The layout before closing can use different text measurements after a zoom change.
 Trame owns licence verification and storage. Keep signed updates in Settings.
 Never replace a package managed by Nix. Trust only signed releases for
 the matching product and platform. Keep development builds outside automatic installs.
@@ -216,6 +221,8 @@ Treat the search field as an editor from the moment the Songbook opens. Preserve
 case and keep the caret visible. Keep selection and undo history separate from the result cursor.
 Use Trame's single-line editor. Route text editing before piano shortcuts. Up and Down move
 between results. Left and Right edit the query. Keep clipboard access off the interface thread.
+The offscreen check uses the process clipboard. It pumps the window on Linux and
+waits for the clipboard worker on Windows before it reads the copied text.
 Ignore case, accents and punctuation variants when matching titles. Map each match back to
 the original text so the highlight stays aligned with accents and apostrophes.
 Constant row height lets the view address any visible row directly from a pixel offset without

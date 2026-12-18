@@ -69,10 +69,12 @@ development_define :: proc(development: bool) -> string {
 	return development ?"IVOIRE_DEVELOPMENT=true": "IVOIRE_DEVELOPMENT=false"
 }
 
-compile_object :: proc(trame, source, object: string, development: bool = false) -> bool {
-	return execute({"formula", "build", "--emit", "obj", "--collection", fmt.temp("trame={}/src", trame),
-			"--collection", fmt.temp("vendor={}/vendor", trame), "--define", development_define(development),
-			source, "-o", object})
+compile_object :: proc(trame, source, object: string, development: bool = false, release: bool = false) -> bool {
+	command := []string {"formula", "build", "--emit", "obj", "--collection", fmt.temp("trame={}/src", trame),
+		"--collection", fmt.temp("vendor={}/vendor", trame), "--define", development_define(development),
+		source, "-o", object, "--release"}
+	if !release { command = command[:len(command) - 1] }
+	return execute(command)
 }
 
 build :: proc(trame: string, development: bool, program: string = PROGRAM, object: string = OBJECT) -> bool {
@@ -84,7 +86,7 @@ build :: proc(trame: string, development: bool, program: string = PROGRAM, objec
 		_ = os.write_standard_error(fmt.temp("Archive native Trame absente : {}.\n", native))
 		return false
 	}
-	if !compile_object(trame, "src", object, development) do return false
+	if !compile_object(trame, "src", object, development, release = !development) do return false
 	defer _ = os.remove(object)
 	decoder := fmt.temp("{}.bank.o", object)
 	defer _ = os.remove(decoder)

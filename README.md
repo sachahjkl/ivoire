@@ -4,7 +4,7 @@ Play piano, practise songs and record a take.
 
 ## Run
 
-Download the [desktop preview](https://ivoire.froment.software/#atelier) for Linux or Windows x86-64.
+Download [Ivoire](https://ivoire.froment.software/#atelier) for Linux or Windows x86-64.
 Extract the archive before you start Ivoire. Keep the Windows runtime files next to `ivoire.exe`.
 Linux needs Vulkan and a PulseAudio server or PipeWire with PulseAudio support.
 On Linux with Nix, run the following commands from the repository:

@@ -74,7 +74,7 @@ jobs:
       - name: Test and package
         shell: pwsh
         run: |
-          .\build.bat test
+          .\build.bat test-distribution
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           .\build\ivoiretool.exe package
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
