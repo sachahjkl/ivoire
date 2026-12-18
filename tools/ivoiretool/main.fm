@@ -55,7 +55,7 @@ execute :: proc(command: []string, timeout: time.Duration = os.TIMEOUT_INFINITE)
 		_ = os.write_standard_error(fmt.temp("{} : démarrage impossible ({}).\n", command[0], err))
 		return false
 	}
-	defer os.process_close(&child)
+	defer _ = os.process_close(&child)
 	result, err := os.process_wait(&child, timeout)
 	if err == .Timeout {
 		_    = os.process_kill(&child)
@@ -85,9 +85,9 @@ build :: proc(trame: string, development: bool, program: string = PROGRAM, objec
 		return false
 	}
 	if !compile_object(trame, "src", object, development) do return false
-	defer os.remove(object)
+	defer _ = os.remove(object)
 	decoder := fmt.temp("{}.bank.o", object)
-	defer os.remove(decoder)
+	defer _ = os.remove(decoder)
 	if !compile_decoder_linux(decoder) do return false
 	return execute({"cc", "-no-pie", "-Wl,--allow-multiple-definition", "-Wl,--gc-sections",
 			object, decoder, native, "-lfontconfig", "-lm", "-ldl", "-lpthread", "-o", program})
@@ -99,7 +99,7 @@ compile_decoder_linux :: proc(object: string) -> bool {
 
 test_module_linux :: proc(trame, source, program: string, development: bool) -> bool {
 	object := fmt.temp("{}.o", program)
-	defer os.remove(object)
+	defer _ = os.remove(object)
 	if !execute({ "formula", "build", source, "--test", "--emit", "obj",
 			"--collection", fmt.temp("trame={}/src", trame), "--collection", fmt.temp("vendor={}/vendor", trame),
 			"--define", development_define(development), "-o", object}) {return false}
@@ -111,8 +111,8 @@ test_audio_linux :: proc() -> bool {
 	program :: "build/ivoire-audio-tests"
 	object :: "build/ivoire-audio-tests.o"
 	decoder :: "build/ivoire-audio-tests.bank.o"
-	defer os.remove(object)
-	defer os.remove(decoder)
+	defer _ = os.remove(object)
+	defer _ = os.remove(decoder)
 	if !execute({ "formula", "build", "--test", "--emit", "obj", "--define",
 			"IVOIRE_AUDIO_TEST=true", "src/audio/tests", "-o", object}) {return false}
 	if !compile_decoder_linux(decoder) do return false
@@ -132,7 +132,7 @@ package_linux :: proc(trame, bank: string) -> bool {
 		_ = os.write_standard_error(fmt.temp("Dossier temporaire du paquet : {}.\n", err))
 		return false
 	}
-	defer os.remove_all(stage)
+	defer _ = os.remove_all(stage)
 	directory := fmt.temp("{}/{}", stage, name)
 	program   := fmt.temp("{}/ivoire", directory)
 	object    := fmt.temp("{}/ivoire.o", stage)
@@ -200,7 +200,7 @@ run_tool_linux :: proc(trame, source: string, args: []string) -> bool {
 	object  := fmt.temp("build/{}.o", args[0])
 	program := fmt.temp("build/{}", args[0])
 	if !compile_object(trame, source, object) do return false
-	defer os.remove(object)
+	defer _ = os.remove(object)
 	if !execute({ "cc", "-no-pie", object, "-lm", "-ldl", "-lpthread", "-o", program }) { return false }
 	args[0] = program
 	return execute(args)

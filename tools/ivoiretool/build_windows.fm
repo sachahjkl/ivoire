@@ -46,10 +46,10 @@ prepare_windows :: proc(trame: string) -> bool {
 
 build_windows :: proc(trame, program: string, release: bool) -> bool {
 	decoder := fmt.temp("{}.bank.obj", program)
-	defer os.remove(decoder)
+	defer _ = os.remove(decoder)
 	if !compile_decoder_windows(decoder, release) do return false
 	output := fmt.temp("{}.audio.obj", program)
-	defer os.remove(output)
+	defer _ = os.remove(output)
 	if !execute({ "clang-cl.exe", "/nologo", "/c", "/MT", "/std:c11",
 			release ?"/O2": "/Od", fmt.temp("/Fo{}", output), "src/audio/native/output_windows.c"}) do return false
 	plan := toolbox.formula_build_plan({
@@ -63,13 +63,13 @@ build_windows :: proc(trame, program: string, release: bool) -> bool {
 			extra_libs       = {decoder, output, "ole32.lib", "avrt.lib"},
 		})
 	resource := fmt.temp("{}.res", plan.obj_path)
-	defer os.remove(plan.obj_path)
-	defer os.remove(resource)
+	defer _ = os.remove(plan.obj_path)
+	defer _ = os.remove(resource)
 	if !execute(plan.compile_cmd) do return false
 	if !execute({ "rc.exe", "/nologo", "/fo", resource, "tools/ivoiretool/ivoire.rc" }) { return false }
 	link := collections.array_make(string, len(plan.link_cmd) + 1, context.temp_allocator)
-	collections.append_slice(&link, plan.link_cmd)
-	collections.append(&link, resource)
+	if collections.append_slice(&link, plan.link_cmd) != nil do return false
+	if collections.append(&link, resource) != nil do return false
 	if !execute(collections.to_slice(&link)) do return false
 	if !toolbox.exe_has_icon(program) {
 		_ = os.write_standard_error(fmt.temp("{} : icône Windows absente.\n", program))
@@ -86,7 +86,7 @@ compile_decoder_windows :: proc(object: string, release: bool = false) -> bool {
 test_audio_windows :: proc(trame: string) -> bool {
 	program :: "build/ivoire-audio-tests.exe"
 	decoder :: "build/ivoire-audio-tests.bank.obj"
-	defer os.remove(decoder)
+	defer _ = os.remove(decoder)
 	if !compile_decoder_windows(decoder) do return false
 	plan := toolbox.formula_build_plan({
 			pkg        = "src/audio/tests",
@@ -96,7 +96,7 @@ test_audio_windows :: proc(trame: string) -> bool {
 			defines    = {"IVOIRE_AUDIO_TEST=true"},
 			extra_libs = {decoder},
 		})
-	defer os.remove(plan.obj_path)
+	defer _ = os.remove(plan.obj_path)
 	return execute(plan.compile_cmd) && execute(plan.link_cmd) && execute({program})
 }
 
@@ -105,7 +105,7 @@ stage_windows_bank :: proc(bank, directory: string) -> bool {
 		_ = os.write_standard_error(fmt.temp("Dossier temporaire de la banque audio : {}.\n", err))
 		return false
 	}
-	defer os.remove_all(stage)
+	defer _ = os.remove_all(stage)
 
 	temporary_bank := fmt.temp("{}/{}", stage, STEINWAY_FILE)
 	if err := os.copy_file(bank, temporary_bank); err != .None {
@@ -133,7 +133,7 @@ package_windows :: proc(trame, bank: string) -> bool {
 		_ = os.write_standard_error(fmt.temp("Dossier temporaire du paquet : {}.\n", err))
 		return false
 	}
-	defer os.remove_all(stage)
+	defer _ = os.remove_all(stage)
 	directory := fmt.temp("{}/{}", stage, name)
 	if err := os.make_directory_all(fmt.temp("{}/licenses", directory)); err != .None {
 		_ = os.write_standard_error(fmt.temp("{} : création impossible ({}).\n", directory, err))

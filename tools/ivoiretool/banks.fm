@@ -71,7 +71,7 @@ split_banks :: proc(source_path, destination: string) -> bool {
 		_ = os.write_standard_error(fmt.temp("{} : création du dossier temporaire impossible ({}).\n", destination, stage_error))
 		return false
 	}
-	defer os.remove_all(stage)
+	defer _ = os.remove_all(stage)
 
 	for name, instrument in names {
 		bank_header: [BANK_SINGLE_HEADER_SIZE]u8
@@ -192,7 +192,7 @@ generate_bank :: proc(bank: Audio_Bank, vcsl: bool) -> bool {
 
 	stage, stage_error := os.make_directory_temp("build", ".ivoire-encode-*", context.temp_allocator)
 	if stage_error != .None do return false
-	defer os.remove_all(stage)
+	defer _ = os.remove_all(stage)
 	encoded        := fmt.temp("{}/take.flac", stage)
 	temporary_bank := fmt.temp("{}/{}", stage, bank.name)
 	if !write_compressed_bank(temporary_bank, bank.source, source_size, encoded, header) do return false
@@ -244,7 +244,7 @@ write_compressed_bank :: proc(path, source: string, source_size: i64, encoded: s
 }
 
 encode_recording :: proc(source, encoded: string, start, frames: i32, output: os.File) -> i64 {
-	defer os.remove(encoded)
+	defer _ = os.remove(encoded)
 	// Each seek point starts a cache page. The playback rate stays in the bank index.
 	if !execute({ "flac", "-s", "-8", "-V", "--no-padding", "--no-preserve-modtime", "-b", "4096",
 			"-S", "0.1706667s", "--force-raw-format", "--endian=little", "--sign=signed", "--channels=2",
