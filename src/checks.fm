@@ -542,8 +542,10 @@ test_songbook :: proc() {
 	press(.Right, ctrl + shift)
 	assert(ui.line_edit_selection(&search.field) == "Blue")
 	press(.C, ctrl)
+
 	// The frame queues clipboard writes for the next platform poll.
 	for event in platform.poll_events(window, false) { _ = route_search(event, WINDOW_SIZE) }
+
 	assert(platform.get_clipboard(window, context.temp_allocator) == "Blue")
 	press(.X, ctrl)
 	assert(search_query() == " Bóssa")

@@ -98,9 +98,9 @@ render_piano :: proc(pixels: [2]int, layout: Layout, vsync: bool,
 }
 
 route_screen :: proc(event: platform.Event) -> bool {
-	if event.kind != .Key_Press || event.mods != {.Ctrl} || event.repeat || p.menu || p.ports do return false
+	if event.kind != .Key_Press || event.mods != { .Ctrl } || event.repeat || p.menu || p.ports do return false
 	if event.key != .Comma && event.key != .L do return false
-	activate(event.key == .L ?.Licence: .Settings, 0)
+	activate(event.key == .L ? .Licence: .Settings, 0)
 	return true
 }
 

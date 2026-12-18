@@ -67,7 +67,7 @@ Settings :: struct {
 	font_size: f32,
 	instrument_names:  [len(INSTRUMENTS)]string,
 	instruments_ready: bool,
-	note_names: bool,
+	note_names:        bool,
 	last_frame:        int,
 	ready, focus_key, show_licence, write_failed: bool,
 	events: []platform.Event,
@@ -204,13 +204,13 @@ settings_loaded :: proc(_: rawptr, _: u64) {
 settings_init :: proc(window: ^platform.Window) {
 	settings.window = window
 	ui.set_app_look(&settings.theme, ui.App_Look {
-		form = {knob = .Keys, shape = ui.Theme_Shape {.Control = 0.21, .Row = 0.22, .Card = 0.38, .Dialog = 0.5,
-			.Menu = 0.32, .Tooltip = 0.24, .Scroll_Thumb = 2, .Scroll_Arrow = 1}},
-		type = {.Heading = {1.38, .Bold}, .Note = {0.96, .Regular}},
-		spacing = {.Page = 1.65, .Card = 1, .Row = 0.62, .Group = 1.4, .Item = 0.65},
-		control_height = 2.25, button_inset = 0.95, icon_size = 1.15, slider_track = 0.32,
-		texture = .Wash, texture_strength = 0.22, selection = {.Nav = 0.24}, press_strength = 1.2,
-	})
+			form = {knob = .Keys, shape = ui.Theme_Shape {.Control = 0.21, .Row = 0.22, .Card = 0.38, .Dialog = 0.5,
+					.Menu = 0.32, .Tooltip = 0.24, .Scroll_Thumb = 2, .Scroll_Arrow = 1}},
+			type    = {.Heading = {1.38, .Bold}, .Note = {0.96, .Regular}},
+			spacing = {.Page = 1.65, .Card = 1, .Row = 0.62, .Group = 1.4, .Item = 0.65},
+			control_height = 2.25, button_inset = 0.95, icon_size = 1.15, slider_track = 0.32,
+			texture = .Wash, texture_strength = 0.22, selection = {.Nav = 0.24}, press_strength = 1.2,
+		})
 	ui.init(&settings.state, &surface.fonts, &settings.theme)
 	if headless {
 		settings_read(nil)
@@ -272,13 +272,13 @@ settings_boxes :: proc(s: ^Settings) {
 	desk := p.screen == .Licence
 	escape := !ui.file_dialog_shown(&s.state) && (desk ?
 		!s.licence.confirm && ui.key_press(.Escape): prefs_page.escape_leaves(&s.page))
-	leave := escape || ui.key_press(desk ?.L: .Comma, {.Ctrl})
+	leave := escape || ui.key_press(desk ? .L: .Comma, {.Ctrl})
 	ui.next({width = ui.fill(), height = ui.px(ui.font_size() * 3.8)})
 	if ui.title_bar("###settings_title") {
 		ui.parent_box().custom = piano_title
 		ui.space(1)
 		if !play_blocked() {
-			if ui.button("back", i18n.tr("Piano"), lucide.ARROW_LEFT, {icon_font = ui.lucide_icons()}).clicked { leave = true }
+			if ui.button("back", i18n.tr("Piano"), lucide.ARROW_LEFT, { icon_font = ui.lucide_icons() }).clicked { leave = true }
 			ui.space(ui.ITEM_GAP)
 		}
 		ui.spacer(ui.fill())
@@ -287,7 +287,7 @@ settings_boxes :: proc(s: ^Settings) {
 		}
 		if s.window == nil || platform.is_integrated_title(s.window) {
 			ui.next({width = ui.children_sum(), height = ui.pct(0.58), bg = ui.color("card background")})
-			if ui.row(.Center, {.Draw_Background}, "###caption_plate") { ui.window_buttons() }
+			if ui.row(.Center, { .Draw_Background }, "###caption_plate") { ui.window_buttons() }
 			ui.space(0.9)
 		}
 	}
@@ -345,11 +345,13 @@ test_licence_desk :: proc(s: ^Settings, layout: Layout) {
 	field := ui.box_find(&s.state, "licence_key")
 	assert(field != nil && field.a11y != nil && field.a11y.role == .Text_Input)
 	assert(ui.focus_key_of(&s.state) == field.key)
+
 	for name in ["licence_file", "licence_register", "back", "licence_site"] {
 		control := ui.box_find(&s.state, name)
 		assert(control != nil && control.a11y != nil && control.a11y.role == .Button)
 		assert(control.rect.min.x >= 0 && control.rect.max.x <= f32(MINIMUM_SIZE.x))
 	}
+
 	assert(.Disabled in ui.box_find(&s.state, "licence_register").flags)
 	s.events = {{kind = .Key_Press, key = .Tab}}
 	render_piano(MINIMUM_SIZE, layout, false)
@@ -381,10 +383,12 @@ test_licence_desk :: proc(s: ^Settings, layout: Layout) {
 
 wait_for_licence :: proc(s: ^Settings) {
 	deadline := now_ms() + 5000
+
 	for s.licence.busy && now_ms() < deadline {
 		if ui.posts_pending(&s.state) { ui.drain_posts(&s.state) }
 		threads.yield()
 	}
+
 	assert(!s.licence.busy && s.licence.read)
 }
 

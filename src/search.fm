@@ -65,8 +65,8 @@ build_search :: proc(size: [2]int, events: []platform.Event = nil) {
 			window_size = {f32(size.x), f32(size.y)}, .events, dt = len(events) == 0 ?0.016: 0,
 			base = {font = surface.face, font_size = 17, text_pad = 4},
 			window = search.window, clipboard_set = ui.window_clipboard_set,
-			time_ms       = at,
-			inactive      = category_menu.open || (search.window != nil && !search.window.focused),
+			time_ms  = at,
+			inactive = category_menu.open || (search.window != nil && !search.window.focused),
 		}, size, build_search_boxes)
 	search.size = size
 }

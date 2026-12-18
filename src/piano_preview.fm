@@ -18,13 +18,14 @@ Piano_Preview :: struct {
 
 piano_settings_lead :: proc(_: rawptr, category: string, em: f32) {
 	if category != "piano" do return
-	preview := ui.frame_new(Piano_Preview)
+	preview    := ui.frame_new(Piano_Preview)
 	paper, ink := ui.color("card background"), ui.color("text")
 	// The black keys must stay darker than the white keys in both colour schemes.
 	if ui.luminance(paper) < ui.luminance(ink) { paper, ink = ink, paper }
 	preview^ = {.em, light = paper, dark = ink, accent = ui.color("accent"), on_accent = ui.color("accent_text")}
 	if !p.free {
 		chord := chart(p.step)
+
 		for note in chord.notes {
 			index := note - 60 - p.octave * 12
 			if index >= 0 && index < len(letters) { preview.guide[index] = true }
@@ -36,25 +37,26 @@ piano_settings_lead :: proc(_: rawptr, category: string, em: f32) {
 }
 
 draw_piano_preview :: proc(b: ^ui.Box, user: rawptr, dc: ^draw.Context) {
-	d := (^Piano_Preview)(user)
+	d  := (^Piano_Preview)(user)
 	em := d.em
 	draw.rect(dc, b.rect, d.dark, em * 0.4)
 	bed := draw.rect_pad(b.rect, -em * 0.35)
 	white :: [0, 2, 4, 5, 7, 9, 11, 12, 14, 16]
 	width := (bed.max.x - bed.min.x) / f32(len(white))
-	size := min(em, width * 0.36)
+	size  := min(em, width * 0.36)
+
 	for layer in 0..<2 {
 		for pitch, index in white {
-			x := bed.min.x + width * f32(index)
-			key := draw.Rect {{x + 1, bed.min.y}, {x + width - 1, bed.max.y}}
+			x         := bed.min.x + width * f32(index)
+			key       := draw.Rect {{x + 1, bed.min.y}, {x + width - 1, bed.max.y}}
 			face, ink := d.light, d.dark
-			note := pitch
+			note      := pitch
 			if layer == 1 {
 				if index == len(white) - 1 || white[index + 1] == pitch + 1 do continue
 				note += 1
 				key.min.x, key.max.x = x + width * 0.7, x + width * 1.3
 				key.max.y -= em * 4
-				face, ink = d.dark, d.light
+				face, ink  = d.dark, d.light
 			}
 			center := (key.min.x + key.max.x) * 0.5
 			marked := d.guide[note]
@@ -66,13 +68,13 @@ draw_piano_preview :: proc(b: ^ui.Box, user: rawptr, dc: ^draw.Context) {
 				draw.text(dc, surface.face, size, {left, key.max.y - 2.65 * em}, ink, text)
 			}
 			if marked {
-				y := key.max.y - 1.32 * em
+				y      := key.max.y - 1.32 * em
 				radius := min(width * 0.28, 0.91 * em)
 				draw.rect(dc, {{center - radius, y - radius}, {center + radius, y + radius}}, d.accent, radius)
 				ink = d.on_accent
 			}
 			shortcut := key_name(note)
-			left := center - ui.text_width(surface.face, size, shortcut) * 0.5
+			left     := center - ui.text_width(surface.face, size, shortcut) * 0.5
 			draw.text(dc, surface.face, size, {left, key.max.y - 1.32 * em + size * 0.34}, ink, shortcut)
 		}
 	}

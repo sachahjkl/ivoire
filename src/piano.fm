@@ -22,9 +22,9 @@ Piano :: struct {
 	suggested_tempo: bool,
 	free, pedal, matched, menu, full: bool,
 	screen: Screen,
-	held, ringing, computer, automatic:        [128]bool,
-	ports, listen, output, exporting: bool,
-	in_french, azerty, metronome:     bool,
+	held, ringing, computer, automatic: [128]bool,
+	ports, listen, output, exporting:   bool,
+	in_french, azerty, metronome:       bool,
 	outside: int,
 	hand:    Hand,
 	hand_selected: bool,
@@ -66,7 +66,7 @@ init_piano :: proc() {
 	if headless do return
 	audio.start()
 	audio.configure(p.instrument, p.volume)
-	p.screen = play_blocked() ?.Licence: .Piano
+	p.screen = play_blocked() ? .Licence: .Piano
 	library.start()
 	midi.start()
 	osc.start()
@@ -335,11 +335,11 @@ update_access :: proc(state: support.State) {
 		blur()
 		if p.menu { discard_review() }
 		p.menu, p.ports = false, false
-		p.screen = .Licence
+		p.screen        = .Licence
 		settings.show_licence = true
 		hit_count = 0
 	} else if was_blocked {
-		p.screen = .Piano
+		p.screen  = .Piano
 		hit_count = 0
 	}
 }
@@ -370,7 +370,7 @@ key :: proc(code: int, down: bool) {
 	}
 	if code == 1 && down {
 		p.menu      = false
-		p.screen = .Piano
+		p.screen    = .Piano
 		p.ports     = false
 		p.metronome = false
 		audio.set_metronome(0)
