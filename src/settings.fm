@@ -464,8 +464,15 @@ test_settings_reopen :: proc() -> bool {
 	s.events = nil
 	if p.screen != .Piano do return false
 	render_piano(WINDOW_SIZE, layout, false)
+	// A completed width job for other text must not invalidate exact control widths.
+	font.word_resolution_changed(&surface.fonts)
 	activate(.Settings, 0)
 	render_piano(WINDOW_SIZE, layout, false)
+	damage := ui.damage_stats(&s.state)
+	if damage.whole != .First || damage.px_drawn != WINDOW_SIZE.x * WINDOW_SIZE.y {
+		_ = os.write_standard_error("The first reopened settings frame did not repaint the full window.\n")
+		return false
+	}
 	actual := render.read_pixels(&surface.renderer)
 	defer memory.free(actual, context.allocator)
 	// Use a full redraw of the same layout as the reference for the first reopened frame.

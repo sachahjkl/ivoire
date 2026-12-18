@@ -207,6 +207,8 @@ that Trame tracks for partial redraw. Repaint the entire first settings frame
 after the piano, even when the controls and window size did not change.
 Compare that first frame with a full redraw of the same reopened settings.
 The layout before closing can use different text measurements after a zoom change.
+Resolve an unrelated text measurement between closing and reopening. The first
+reopened frame must retain the exact widths of the controls already measured.
 Trame owns licence verification and storage. Keep signed updates in Settings.
 Never replace a package managed by Nix. Trust only signed releases for
 the matching product and platform. Keep development builds outside automatic installs.
