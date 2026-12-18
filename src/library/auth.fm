@@ -89,7 +89,8 @@ replace_session :: proc(path, previous, token: string) -> Problem {
 	if result == .Busy do return .Busy
 	if result != .Locked do return .Storage
 	defer fsx.file_unlock(&lock)
-	current := read_session(path, context.temp_allocator) or_return
+	current, problem := read_session(path, context.temp_allocator)
+	if problem != .None do return problem
 	connected.store(current != "", .Release)
 	if previous != current do return .Busy
 	if token == "" {
@@ -178,7 +179,8 @@ pair_device :: proc(session: ^Download_Session, allocator: Allocator) -> Problem
 
 @(private)
 start_download :: proc(session: ^Download_Session, allocator: Allocator) -> Problem {
-	token := read_session(session_path(), allocator) or_return
+	token, problem := read_session(session_path(), allocator)
+	if problem != .None do return problem
 	connected.store(token != "", .Release)
 	if token == "" do return pair_device(session, allocator)
 	session.token = token

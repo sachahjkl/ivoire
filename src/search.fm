@@ -64,7 +64,7 @@ build_search :: proc(size: [2]int, events: []platform.Event = nil) {
 	ui.build_frame(&search.state, {
 			window_size = {f32(size.x), f32(size.y)}, .events, dt = len(events) == 0 ?0.016: 0,
 			base = {font = surface.face, font_size = 17, text_pad = 4},
-			clipboard_set = search_copy,
+			window = search.window, clipboard_set = ui.window_clipboard_set,
 			time_ms       = at,
 			inactive      = category_menu.open || (search.window != nil && !search.window.focused),
 		}, size, build_search_boxes)
@@ -125,10 +125,6 @@ cancel_search_input :: proc() {
 	}
 	search.captured = false
 	search.hot      = false
-}
-
-search_copy :: proc(text: string) {
-	if search.window != nil { platform.set_clipboard(search.window, text) }
 }
 
 search_sync_cursor :: proc() {

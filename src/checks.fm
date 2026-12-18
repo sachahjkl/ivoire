@@ -542,6 +542,8 @@ test_songbook :: proc() {
 	press(.Right, ctrl + shift)
 	assert(ui.line_edit_selection(&search.field) == "Blue")
 	press(.C, ctrl)
+	// The frame queues clipboard writes for the next platform poll.
+	for event in platform.poll_events(window, false) { _ = route_search(event, WINDOW_SIZE) }
 	assert(platform.get_clipboard(window, context.temp_allocator) == "Blue")
 	press(.X, ctrl)
 	assert(search_query() == " Bóssa")
@@ -879,7 +881,7 @@ test_import_sheet :: proc(dir: string) {
 	assert(os.write_entire_file(path, transmute([]u8) html) == .None)
 	drag: platform.Drag_Data
 	drag.files = collections.array_make(string, 1, context.temp_allocator)
-	collections.append(&drag.files, path)
+	_ = collections.append(&drag.files, path)
 	assert(!p.menu)
 	assert(platform.drop_inject(window, .Drop_Enter, {}, &drag))
 	assert(platform.drop_inject(window, .Drop, {}))

@@ -36,7 +36,7 @@ set_title_regions :: proc(window: ^platform.Window, layout: Layout) {
 	s := layout.scale
 	// Stop the caption before the recording lamp so the full control groups stay in the client.
 	right := w - HEADER_RECORD_INSET - 24
-	collections.append(&regions.caption, platform.Region {{f32(HEADER_PORTS_RIGHT) * s, 0}, {f32(right) * s, 59 * s}})
+	_ = collections.append(&regions.caption, platform.Region {{f32(HEADER_PORTS_RIGHT) * s, 0}, {f32(right) * s, 59 * s}})
 
 	for button in platform.Caption_Button {
 		bounds := title_button_box(w, button)
