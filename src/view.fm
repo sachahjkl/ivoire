@@ -20,11 +20,11 @@ wine :: 0x822f35
 
 button :: proc(x, y, w: int, text: string, a: Action, v: int = 0, on: bool = false) {
 	material: Cap_Material = switch a {
-	case .Menu, .Export: .Brass
+	case .Menu, .Export, .Licence: .Brass
 	case .Tempo, .Shift, .Octave, .Back, .Close, .Output, .Listen, .Keyboard, .Language: .Ivory
 	case: .Ebony
 	}
-	hover := inside(x, y, w, 34) && (material != .Ebony || !(p.menu || p.licence || p.ports))
+	hover := inside(x, y, w, 34) && (material != .Ebony || !(p.menu || p.screen != .Piano || p.ports))
 	register_key(x, y, w, text, on, hover, material = material, symbol = a)
 	region(x, y, w, 34, a, v)
 }
@@ -55,7 +55,7 @@ header_plate :: proc(x, w: int) {
 }
 
 header_switch :: proc(x, w: int, text: string, action: Action, on: bool = false, enabled: bool = true) {
-	hot := enabled && !(p.menu || p.licence || p.ports) && inside(x, HEADER_CONTROL_Y, w, 34)
+	hot := enabled && !(p.menu || p.screen != .Piano || p.ports) && inside(x, HEADER_CONTROL_Y, w, 34)
 	top := control_cap(x, HEADER_CONTROL_Y, w, 34, .Ebony, cap_down(on, hot), hot, enabled)
 	cap_label(x, top, w, 28, 15, enabled ?champagne: 0x958677, text, .Champagne)
 	if enabled { region(x, HEADER_CONTROL_Y, w, 34, action, 0) }
@@ -63,6 +63,10 @@ header_switch :: proc(x, w: int, text: string, action: Action, on: bool = false,
 
 header :: proc(w: int) {
 	center := min(w / 2, w - 494)
+	if center > 520 {
+		shade(393, 32, center - 494, 1, 0, 0x95602d22, 0xe8c683cc, true)
+		shade(center + 101, 32, w - center - 516, 1, 0, 0xe8c683cc, 0x95602d22, true)
+	}
 	draw.image(&surface.drawing, wordmark, box(center - 88, 12, 176, 40))
 	header_plate(19, HEADER_PORTS_RIGHT - 19)
 	header_switch(24, 103, i18n.tr("Free Play"), .Free, p.free)
@@ -76,7 +80,7 @@ header :: proc(w: int) {
 	header_switch(record_x, 87, recording ?i18n.tr("Stop"): i18n.tr("Record"), .Record, recording)
 	header_switch(record_x + 88, 82, p.mode == .Replay ?i18n.tr("Stop"): i18n.tr("Replay"), .Replay, p.mode == .Replay, p.length > 0)
 	slotted_pin(record_x + 177, 32)
-	header_switch(record_x + 184, 71, i18n.tr("Settings"), .Licence)
+	header_switch(record_x + 184, 71, i18n.tr("Settings"), .Settings)
 }
 
 staff_pitch :: proc(note, index: int) -> (position, alteration: int) {
@@ -117,7 +121,7 @@ staff_note :: proc(x, step, alteration, accidental_x: int, color: u32, sign: str
 staff :: proc(x, w, index: int, chord: jazz.Chord, current: bool) {
 	color: u32 = current ?wine: ink
 
-	for line in 0..<5 { rect(x, 254 + line * 6, w, 1, 0, current ?0x93724b: 0xb09e86) }
+	for line in 0..<5 { rect(x, 254 + line * 6, w, 1, 0, 0xbfae98) }
 
 	rect(x, 254, 1, 25, 0, 0x957e68)
 	if p.hand != .Right { staff_harmony(x + (p.hand == .Both ?w / 3: w / 2), index, chord, color) }
@@ -327,12 +331,8 @@ workshop :: proc(w: int, c: jazz.Chord) {
 			text = p.in_french ?"Appel": "Call"
 		}
 		width := int(font.text_width(&surface.fonts, serif, f32(size), text))
-		if current {
-			rect(x + 2, 200, cw - 4, 92, 7, p.matched ?0xb9dfc6: 0xf3ce87)
-		} else if inside(x, 201, cw, 92) {
-			rect(x + 2, 200, cw - 4, 92, 7, 0xeadcbd)
-		}
 		engrave(x + (cw - width) / 2, 202, size, current ?wine: ink, text)
+		if current || inside(x, 201, cw, 92) { pen_stroke(x + (cw - width) / 2, 204 + size, width, current) }
 		staff(x, cw, idx, ch, current)
 		region(x, 201, cw, 92, .Step, idx)
 	}
@@ -346,6 +346,7 @@ licence_status :: proc() -> string {
 	case .Loading: return i18n.tr("Checking your license…")
 	case .Trial:
 		days := support.days_left()
+		if days == 0 do return settings.licence.options.explanation
 		if days == 1 do return i18n.tr("Trial: 1 day left")
 		return fmt.temp("{} {} {}", i18n.tr("Trial:"), days, i18n.tr("days left"))
 	case .Expired: return i18n.tr("Your 30-day trial has ended.")
@@ -394,7 +395,7 @@ frame :: proc(width, height: int) {
 	toolbar(w)
 	paint_keys(c)
 	status := ""
-	if !headless && !p.licence && access != .Licensed { status = licence_status() }
+	if !headless && p.screen == .Piano && access != .Licensed { status = licence_status() }
 	if p.full { status = i18n.tr("Recording stopped. The take is full.") }
 	if p.mode == .Record || p.mode == .Replay {
 		seconds := (at - p.started) / 1000
@@ -419,11 +420,14 @@ frame :: proc(width, height: int) {
 		sustain_switch(status_x, footer - 5)
 		status_x += 148
 	}
-	label(status_x, footer + 7, 13, muted, status)
+	licence_x := w - 148
+	button(licence_x, footer, 132, i18n.tr("Licence"), .Licence)
+	status_width := int(font.text_width(&surface.fonts, surface.face, 13, status))
+	if status_width < licence_x - status_x - 8 { label(status_x, footer + 7, 13, muted, status) }
 	stop_hint  := p.piano_cursor == nil ?i18n.tr("Esc   ·   Stop all sounds"): i18n.tr("Esc   ·   Close register")
 	hint_width := int(font.text_width(&surface.fonts, surface.face, 13, stop_hint))
-	if status == "" || f32(w - 38 - hint_width - status_x) > font.text_width(&surface.fonts, surface.face, 13, status) {
-		label(w - 22 - hint_width, footer + 7, 13, muted, stop_hint)
+	if licence_x - 30 - hint_width > status_x + status_width {
+		label(licence_x - 16 - hint_width, footer + 7, 13, muted, stop_hint)
 	}
 	hover_x, hover_y = pointer_x, pointer_y
 	if p.menu || p.ports { overlay(w, h) }

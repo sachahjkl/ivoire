@@ -112,6 +112,36 @@ fr Hors accord
 en Close
 fr Fermer
 
+en Licence
+fr Licence
+
+en Paste a licence key
+fr Colle ta clé de licence
+
+en Activate
+fr Activer
+
+en Choose a licence file…
+fr Choisir un fichier de licence…
+
+en Choose a licence file
+fr Choisir un fichier de licence
+
+en Get a licence
+fr Obtenir une licence
+
+en Ivoire checks the key on this computer, without a network connection.
+fr Ivoire vérifie la clé sur cet ordinateur, sans connexion à Internet.
+
+en Remove the licence
+fr Retirer la licence
+
+en Click again to remove the licence
+fr Clique à nouveau pour retirer la licence
+
+en Reading the licence…
+fr Lecture de la licence…
+
 en Ivoire License
 fr Licence Ivoire
 

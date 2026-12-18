@@ -248,7 +248,7 @@ test_trial :: proc() -> bool {
 	for state in end_states {
 		update_access(.Trial)
 		update_access(state)
-		if p.licence == product.DEVELOPMENT || p.metronome != product.DEVELOPMENT ||
+		if (p.screen == .Licence) == product.DEVELOPMENT || p.metronome != product.DEVELOPMENT ||
 		p.pedal != product.DEVELOPMENT || p.held[60] != product.DEVELOPMENT ||
 		p.held[61] != product.DEVELOPMENT || p.held[62] != product.DEVELOPMENT {return false}
 	}
@@ -256,10 +256,10 @@ test_trial :: proc() -> bool {
 	for state in end_states {
 		update_access(.Loading)
 		update_access(state)
-		if !p.licence do return false
+		if p.screen == .Piano do return false
 		activate(.Close, 0)
 		update_access(state)
-		if p.licence == product.DEVELOPMENT do return false
+		if (p.screen == .Licence) == product.DEVELOPMENT do return false
 	}
 
 	states := [3]support.State {.Expired, .Invalid, .Loading}
@@ -276,7 +276,7 @@ test_trial :: proc() -> bool {
 		key(30, true)
 		receive(0, 0, 61, 90)
 		receive(16, 0, 62, 90)
-		if p.licence == product.DEVELOPMENT || p.held[60] != product.DEVELOPMENT ||
+		if (p.screen == .Licence) == product.DEVELOPMENT || p.held[60] != product.DEVELOPMENT ||
 		p.held[61] != product.DEVELOPMENT || p.held[62] != product.DEVELOPMENT {return false}
 		activate(.Sequence, 0)
 		if (p.mode == .Sequence) != product.DEVELOPMENT do return false
@@ -284,7 +284,7 @@ test_trial :: proc() -> bool {
 	}
 
 	update_access(.Licensed)
-	if p.licence do return false
+	if p.screen != .Piano do return false
 	update_access(.Trial)
 	activate(.Sequence, 0)
 	if p.mode != .Sequence do return false
@@ -294,12 +294,12 @@ test_trial :: proc() -> bool {
 		update_access(.Trial)
 		update_access(state)
 		if product.DEVELOPMENT {
-			if p.mode != .Sequence || p.demo_id != id || p.licence do return false
-		} else if p.mode != .Idle || p.demo_id != 0 || !p.licence { return false }
+			if p.mode != .Sequence || p.demo_id != id || p.screen != .Piano do return false
+		} else if p.mode != .Idle || p.demo_id != 0 || p.screen == .Piano { return false }
 	}
 
 	activate(.Licence, 0)
-	return p.licence
+	return p.screen == .Licence
 }
 
 test_piano :: proc() -> bool {

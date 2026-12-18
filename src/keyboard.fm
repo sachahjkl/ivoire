@@ -171,7 +171,7 @@ paint_keys :: proc(current: jazz.Chord) {
 	}
 	top := key_top()
 	rect(20, top - 13, screen_w - 40, key_height() + 19, 0, 0x0b0706)
-	hovered := p.menu || p.ports || p.licence || pointer_down ?0: hit_key(hover_x, hover_y)
+	hovered := p.menu || p.ports || p.screen != .Piano || pointer_down ?0: hit_key(hover_x, hover_y)
 
 	for layer in 0..<2 {
 		black := layer == 1

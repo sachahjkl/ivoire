@@ -125,6 +125,24 @@ cabinet :: proc(w, h: int) {
 	shade(1, 2, 5, h - 4, 0, 0xf2bc7777, 0x34140800, true)
 	shade(w - 6, 2, 5, h - 4, 0, 0x240d0300, 0x0d0502de, true)
 	shade(1, h - 6, w - 2, 5, 0, 0x230b0300, 0x0b0402ee)
+	trim(0, 0, w, h, 0, 0x100704ff)
+	trim(5, 5, w - 10, h - 10, 2, 0x1b0b06ff)
+	trim(6, 6, w - 12, h - 12, 2, 0xc39960ff)
+	trim(7, 7, w - 14, h - 14, 1, 0x4c2b14ff)
+	shade(8, 8, w - 16, 6, 0, 0x10060393, 0x10060300)
+	shade(8, 8, 7, h - 16, 0, 0x10060373, 0x10060300, true)
+	shade(w - 15, 8, 7, h - 16, 0, 0x10060300, 0x1006038a, true)
+	shade(8, h - 12, w - 16, 4, 0, 0x0a040200, 0x160a05ac)
+
+	height := h - 48 - start
+	trim(17, start - 1, w - 34, height + 2, 5, 0xdaa2649a)
+	trim(18, start, w - 36, height, 4, 0x170903ff)
+	trim(19, start + 1, w - 38, height - 2, 3, 0x241006ff)
+	shade(19, h - 49, w - 38, 3, 0, 0x100604ff, 0xa8723eff)
+}
+
+trim :: proc(x, y, w, h, r: int, color: u32) {
+	draw.rect(&surface.drawing, box(x, y, w, h), draw.hex(color), f32(r), 1)
 }
 
 // Keep both sides of a circular bezel on the same pixel phase.
@@ -305,7 +323,7 @@ register_key :: proc(x, y, w: int, text: string, on, hover: bool, enabled: bool 
 		cut_sign(x + w / 2, top + 13, text == "+", !dark)
 		return
 	}
-	if action, ok := symbol.?; ok && (action == .Menu || action == .Metronome) {
+	if action, ok := symbol.?; ok && (action == .Licence || action == .Menu || action == .Metronome) {
 		size := font.text_width(&surface.fonts, surface.face, 14, text) > f32(w - 26) ?12: 14
 		left := x + (w - int(font.text_width(&surface.fonts, surface.face, f32(size), text)) - 20) / 2
 		control_icon(action, left + 7, top + 14, dark ?0x15100b: 0xe1b980)
@@ -322,6 +340,11 @@ control_icon :: proc(action: Action, x, y: int, color: u32) {
 	c    := draw.hex((color << 8) | 255)
 	a, b := f32(x), f32(y)
 	#partial switch action {
+	case .Licence:
+		draw.rect(dc, {{a - 7, b - 4}, {a + 1, b + 4}}, c, 4, 1.7)
+		draw.line(dc, {a, b}, {a + 8, b}, 1.8, c)
+		draw.line(dc, {a + 7, b}, {a + 7, b + 4}, 1.8, c)
+		draw.line(dc, {a + 4, b}, {a + 4, b + 3}, 1.8, c)
 	case .Menu:
 		draw.rect(dc, {{a - 7, b - 5}, {a, b + 5}}, c, 1, 1.4)
 		draw.rect(dc, {{a, b - 5}, {a + 7, b + 5}}, c, 1, 1.4)

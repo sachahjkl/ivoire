@@ -26,7 +26,7 @@ book_list_visible :: proc() -> bool {
 }
 
 can_import :: proc() -> bool {
-	return !play_blocked() && !p.licence && !p.ports && panel == {} && !library.tags_busy() && library.review().stage == .Closed
+	return !play_blocked() && p.screen == .Piano && !p.ports && panel == {} && !library.tags_busy() && library.review().stage == .Closed
 }
 
 poll_songbook :: proc(window: ^platform.Window) {

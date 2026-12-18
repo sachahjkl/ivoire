@@ -13,12 +13,15 @@ fmt :: #import "std:format"
 
 Mode :: enum { Idle, Record, Replay, Example, Sequence }
 Hand :: audio.Demo_Hand
+Screen :: enum { Piano, Settings, Licence }
+
 Piano :: struct {
 	lesson, step, shift, octave, instrument, volume, tempo: int,
 	piano_choice:    int,
 	piano_cursor:    Maybe(int),
 	suggested_tempo: bool,
-	free, pedal, matched, licence, menu, full: bool,
+	free, pedal, matched, menu, full: bool,
+	screen: Screen,
 	held, ringing, computer, automatic:        [128]bool,
 	ports, listen, output, exporting: bool,
 	in_french, azerty, metronome:     bool,
@@ -63,7 +66,7 @@ init_piano :: proc() {
 	if headless do return
 	audio.start()
 	audio.configure(p.instrument, p.volume)
-	p.licence = play_blocked()
+	p.screen = play_blocked() ?.Licence: .Piano
 	library.start()
 	midi.start()
 	osc.start()
@@ -332,11 +335,11 @@ update_access :: proc(state: support.State) {
 		blur()
 		if p.menu { discard_review() }
 		p.menu, p.ports = false, false
-		p.licence       = true
+		p.screen = .Licence
 		settings.show_licence = true
 		hit_count = 0
 	} else if was_blocked {
-		p.licence = false
+		p.screen = .Piano
 		hit_count = 0
 	}
 }
@@ -367,7 +370,7 @@ key :: proc(code: int, down: bool) {
 	}
 	if code == 1 && down {
 		p.menu      = false
-		p.licence   = false
+		p.screen = .Piano
 		p.ports     = false
 		p.metronome = false
 		audio.set_metronome(0)
@@ -375,7 +378,7 @@ key :: proc(code: int, down: bool) {
 		return
 	}
 	if p.menu do return
-	if p.licence || p.ports do return
+	if p.screen != .Piano || p.ports do return
 	if code == 57 {
 		if down { activate(.Pedal, 0) }
 		return

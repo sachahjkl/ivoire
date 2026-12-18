@@ -9,7 +9,7 @@
 
 Action :: enum {
 	Free, Guide, Voice, Volume, Pedal, Octave, Record, Replay, Menu, Lesson,
-	Shift, Tempo, Step, Back, Example, Sequence, Licence, Close,
+	Shift, Tempo, Step, Back, Example, Sequence, Settings, Licence, Close,
 	Ports, Output, Listen, Export, Language, Keyboard, Hand, Metronome,
 	Review,
 }
@@ -117,10 +117,11 @@ activate :: proc(a: Action, v: int) {
 		update_metronome()
 	case .Example: transport(.Example)
 	case .Sequence: transport(.Sequence)
-	case .Licence:
+	case .Settings, .Licence:
 		blur()
 		hit_count = 0
-		p.licence = true
+		p.screen = a == .Licence ?.Licence: .Settings
+		settings.focus_key = a == .Licence
 	case .Ports:
 		halt()
 		p.ports = true
@@ -139,7 +140,7 @@ activate :: proc(a: Action, v: int) {
 		if p.menu { cancel_search_input() }
 		category_menu = {}
 		p.ports       = false
-		p.licence     = false
+		p.screen = .Piano
 		p.menu        = false
 	}
 }
@@ -149,7 +150,7 @@ dial_hit :: proc(h: Hit) -> bool {
 }
 
 dial_blocked :: proc() -> bool {
-	return p.menu || p.licence || p.ports || p.piano_cursor != nil
+	return p.menu || p.screen != .Piano || p.ports || p.piano_cursor != nil
 }
 
 dial_value :: proc(action: Action) -> int {
@@ -214,7 +215,7 @@ pointer :: proc(x, y: int, down: bool) {
 			}
 		}
 
-		dragging = !p.menu && !p.licence && !p.ports && hit_key(x, y) != 0
+		dragging = !p.menu && p.screen == .Piano && !p.ports && hit_key(x, y) != 0
 		if dragging { interrupt() }
 	}
 	if !dragging do return

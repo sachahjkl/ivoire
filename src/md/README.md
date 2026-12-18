@@ -7,9 +7,9 @@ atlas. Draw the front lip, bevel and cast shadow at the key's current travel. Th
 stays under the pointer while the playing surface sinks.
 Use the key shapes and the spacing of the transport in Piano settings. Keep the score and
 keyboard legible at reduced height. Use the player's contrast choice for the controls.
-Use one continuous walnut frame around the window. Keep the edges free of decorative lines.
+Restore the brass inlay around the walnut cabinet and the paired flourishes beside the name.
 Recess the score, register and key bed into the same side rails. Let players hide note names
-to practise reading the score. Match the current measure to the guided keys and playback controls.
+to practise reading the score. Underline the current chord without tinting the paper.
 Use the full computer key map in Piano settings. Show the current chord markers and key
 bindings without playing audio. Derive contrast from the palette, including in dark mode.
 Keep the instrument, practice mode and repertoire independent. The workshop plays any chart.
@@ -24,8 +24,10 @@ Light the caps from the upper left. Keep the bevel thin and soften the contact s
 Move the engraving with the face. Let the glass lamps show playback. Reserve the richest
 contrast for the keyboard and current notes.
 Show the active ivory key by its recessed position and shadow. Leave the socket unmarked.
-Seat the header switches in two shared metal plates. Open the Trame licence card
-from Settings. Show activation instructions only when needed.
+Seat the header switches in two shared metal plates. Give the licence its own brass key on
+the piano. The player can enter a key or choose a file without navigating preferences.
+The licence desk and Settings share a walnut title bar. Keep the receipt on the desk after
+activation. Return to the keyboard only on request, and only while access permits play.
 The red felt runs behind the case cheeks and lies over the key pivots. Draw it last so
 individual key shadows never break its edge. Fade the contact shadow across the entire bed.
 Let Trame own the window zoom. Apply it once, alongside DPI, to the drawing, pointer and
@@ -200,8 +202,8 @@ the piano and settings, save on a worker and use the standard per-user folders.
 The piano and settings share a render target. A piano frame replaces the pixels
 that Trame tracks for partial redraw. Repaint the entire first settings frame
 after the piano, even when the controls and window size did not change.
-Keep licence verification, trial status and signed updates in the same settings
-surface. Never replace a package managed by Nix. Trust only signed releases for
+Trame owns licence verification and storage. Keep signed updates in Settings.
+Never replace a package managed by Nix. Trust only signed releases for
 the matching product and platform. Keep development builds outside automatic installs.
 
 The repertoire combines the bundled lessons and the player's local iReal exports. Parse and index the collection

@@ -81,7 +81,7 @@ render_piano :: proc(pixels: [2]int, layout: Layout, vsync: bool,
 	render.resize(&surface.renderer, pixels)
 	draw.begin_frame(&surface.drawing, {f32(pixels.x), f32(pixels.y)})
 	render.frame_begin(&surface.renderer, {0, 0, 0, 1})
-	if p.licence {
+	if p.screen != .Piano {
 		paint_settings(pixels)
 	} else {
 		// The piano replaces the frame that Trame uses for partial redraw.
@@ -95,6 +95,13 @@ render_piano :: proc(pixels: [2]int, layout: Layout, vsync: bool,
 	}
 	draw.end_frame(&surface.drawing)
 	render.frame_end(&surface.renderer, vsync)
+}
+
+route_screen :: proc(event: platform.Event) -> bool {
+	if event.kind != .Key_Press || event.mods != {.Ctrl} || event.repeat || p.menu || p.ports do return false
+	if event.key != .Comma && event.key != .L do return false
+	activate(event.key == .L ?.Licence: .Settings, 0)
+	return true
 }
 
 window_loop :: proc(window: ^platform.Window) {
@@ -127,22 +134,21 @@ window_loop :: proc(window: ^platform.Window) {
 		pixels := window.size
 		if pixels.x <= 0 || pixels.y <= 0 { pixels = WINDOW_SIZE }
 		layout       := layout_for(pixels, window.dpi_scale, ui.zoom(zoom_state))
-		zoom_changed := !p.licence && last_zoom != ui.zoom(zoom_state)
-		if !p.licence && (settings_open || layout.size != chrome_layout.size || layout.scale != chrome_layout.scale) {
+		zoom_changed := p.screen == .Piano && last_zoom != ui.zoom(zoom_state)
+		if p.screen == .Piano && (settings_open || layout.size != chrome_layout.size || layout.scale != chrome_layout.scale) {
 			set_title_regions(window, layout)
 			chrome_layout = layout
 		}
-		settings_open   = p.licence
+		settings_open   = p.screen != .Piano
 		settings.events = nil
 
 		for event, index in events {
-			if p.licence {
+			if p.screen != .Piano {
 				settings.events = events[index:]
 				next_frame      = 0
 				break
 			}
-			if event.kind == .Key_Press && event.key == .Comma && event.mods == { .Ctrl } && !event.repeat && !p.menu && !p.ports {
-				activate(.Licence, 0)
+			if route_screen(event) {
 				next_frame = 0
 				break
 			}
@@ -236,7 +242,7 @@ window_loop :: proc(window: ^platform.Window) {
 			}
 		}
 
-		if p.licence {
+		if p.screen != .Piano {
 			left_down     = false
 			title_pressed = nil
 		}
@@ -253,7 +259,7 @@ window_loop :: proc(window: ^platform.Window) {
 		}
 		if platform.is_closed(window) do break
 		zoom := ui.zoom(zoom_state)
-		if !p.licence && (zoom_changed || (pixels != last_size && zoom <= 1)) && layout.scale < window.dpi_scale * zoom &&
+		if p.screen == .Piano && (zoom_changed || (pixels != last_size && zoom <= 1)) && layout.scale < window.dpi_scale * zoom &&
 		!platform.is_maximized(window) && !platform.is_fullscreen(window) {
 			// Request the minimum again only after a size change. A compositor can decline it.
 			requested := [2]int {
@@ -263,7 +269,7 @@ window_loop :: proc(window: ^platform.Window) {
 			platform.set_size(window, requested)
 		}
 		last_size = pixels
-		if !p.licence { last_zoom = zoom }
+		if p.screen == .Piano { last_zoom = zoom }
 		now := now_ms()
 		// MIDI releases and transport deadlines must survive a minimized window.
 		read_ports()
@@ -280,7 +286,7 @@ window_loop :: proc(window: ^platform.Window) {
 			if settings.pacer.cadence.uncapped { interval = 0 }
 			next_frame = now + interval
 		}
-		if !p.licence {
+		if p.screen == .Piano {
 			search_sync_cursor()
 		} else if cursor := ui.cursor(zoom_state); cursor != search.cursor {
 			platform.set_cursor(window, cursor)

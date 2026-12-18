@@ -121,7 +121,7 @@ paint_voice_stop :: proc(left, y, width: int, name: string, selected: bool, sele
 
 sustain_switch :: proc(x, y: int) {
 	rail_mark(x, y + 2, i18n.tr("SUSTAIN"))
-	hover := !(p.menu || p.licence || p.ports) && inside(x - 3, y + 1, 142, 41)
+	hover := !(p.menu || p.screen != .Piano || p.ports) && inside(x - 3, y + 1, 142, 41)
 	shade(x, y + 15, 54, 25, 8, 0x9f8056ff, 0x58422dff)
 	shade(x + 1, y + 16, 52, 23, 7, 0x130c0aff, 0x2d1f17ff)
 	rect(x + 6, y + 22, 42, 10, 5, 0x130b09)

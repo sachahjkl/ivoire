@@ -1,0 +1,178 @@
+#module main
+
+#import "std:strings"
+#import "trame:licence"
+#import "trame:platform"
+#import "trame:draw"
+#import "trame:i18n"
+#import "trame:lucide"
+#import "trame:prefs_page"
+#import "trame:ui"
+#import "product"
+
+licence_controls :: proc(s: ^Settings, em: f32) {
+	l := &s.licence
+	if !l.read {
+		ui.label(i18n.tr("Reading the licence…"))
+		return
+	}
+	if prefs_page.licence_registered(l) {
+		receipt := l.status.licence
+		ui.licence_card("licence_card", {
+			product = l.options.name, edition = licence.edition_title(product.LICENCE, receipt.edition),
+			name = receipt.name, email = receipt.email, date = receipt.date, order = receipt.order,
+			logo = l.options.logo, back_line = "IVOIRE · FROMENT SOFTWARE",
+		})
+	} else {
+		if l.status.stored {
+			if ui.tags("bad") { ui.paragraph(licence.error_text(l.status.err)) }
+		}
+		ui.next({width = ui.fill(), height = ui.px(em * 2.8)})
+		if s.focus_key {
+			ui.focus_next_field()
+			s.focus_key = false
+		}
+		edit := ui.line_edit("###licence_key", &l.key, {
+			placeholder = i18n.tr("Paste a licence key"), placeholder_focused = true,
+		})
+		key := strings.trim_space(ui.line_edit_string(&l.key))
+		ui.space(ui.ITEM_GAP)
+		ui.next({width = ui.fill(), height = ui.children_sum(), flags = {.Wrap}, gap = {em * 0.6, em * 0.6}})
+		if ui.row(.Center, id = "###licence_actions") {
+			register := ui.button("licence_register", i18n.tr("Activate"), lucide.KEY_ROUND,
+				{icon_font = ui.lucide_icons(), intent = .Primary, disabled = l.busy || key == ""})
+			if (register.clicked || edit.committed) && !l.busy && key != "" { prefs_page.licence_install_key(l, key) }
+			if ui.button("licence_file", i18n.tr("Choose a licence file…"), lucide.FOLDER_OPEN,
+				{icon_font = ui.lucide_icons(), disabled = l.busy}).clicked {
+				dialog := licence.file_dialog(product.LICENCE, i18n.tr("Choose a licence file"), i18n.tr("Ivoire License"))
+				dialog.owner = s.window
+				ui.file_dialog(&s.state, .Open, dialog, proc(result: platform.Dialog_Result, user: rawptr) {
+					if result.status == .Chosen && len(result.paths) > 0 {
+						prefs_page.licence_install_file((^prefs_page.Licence)(user), result.paths[0])
+					}
+				}, l)
+			}
+		}
+	}
+	if l.status.stored || l.status.registered {
+		ui.space(ui.ITEM_GAP)
+		words := l.confirm ?i18n.tr("Click again to remove the licence"): i18n.tr("Remove the licence")
+		if ui.button("licence_remove", words, lucide.TRASH_2, {icon_font = ui.lucide_icons(), intent = .Danger, disabled = l.busy}).clicked {
+			if l.confirm { prefs_page.licence_remove(l) } else { l.confirm = true }
+		}
+		if l.confirm && ui.key_press(.Escape) { l.confirm = false }
+	}
+	if l.problem != "" {
+		ui.space(ui.ITEM_GAP)
+		if ui.tags("bad") { ui.paragraph(l.problem) }
+	} else if l.notice != "" {
+		ui.space(ui.ITEM_GAP)
+		if ui.tags("good") { ui.paragraph(l.notice) }
+	}
+	if !l.status.registered {
+		ui.space(ui.GROUP_GAP)
+		ui.next({width = ui.fill(), text_pad = 0})
+		ui.paragraph(i18n.tr("Ivoire checks the key on this computer, without a network connection."))
+		ui.space(ui.ITEM_GAP)
+		if ui.button("licence_site", i18n.tr("Get a licence"), lucide.EXTERNAL_LINK,
+			{icon_font = ui.lucide_icons(), face = .Ghost}).clicked { ui.open(product.SITE_URL, .Url) }
+	}
+}
+
+piano_title :: proc(b: ^ui.Box, _: rawptr, dc: ^draw.Context) {
+	r := b.rect
+	w := r.max.x - r.min.x
+	h := r.max.y - r.min.y
+	draw.image(dc, walnut, r, box(0, 0, 1024, 44), draw.hex(0x937760ff))
+	draw.rect(dc, r, draw.hex(0x230f0777))
+	draw.rect(dc, draw.rect_pad(r, -4), draw.hex(0xc39960ff), 2, 1)
+	if w < h * 10 do return
+	center := w / 2
+	span := min(h * 1.48, w * 0.145)
+	draw.image(dc, wordmark, {{center - span, (h - span / 2.2) / 2}, {center + span, (h + span / 2.2) / 2}})
+	if center > h * 7 {
+		draw.line(dc, {h * 3, h / 2}, {center - span - 16, h / 2}, 1, draw.hex(0xe4b87199))
+		draw.line(dc, {center + span + 16, h / 2}, {w - h * 3.5, h / 2}, 1, draw.hex(0xe4b87199))
+	}
+}
+
+licence_wood :: proc(b: ^ui.Box, _: rawptr, dc: ^draw.Context) {
+	draw.image(dc, walnut, b.rect, box(0, 44, 1024, 468), draw.hex(0xaf8b75ff))
+	draw.rect(dc, b.rect, draw.hex(0x210d0677))
+	draw.rect(dc, draw.rect_pad(b.rect, -5), draw.hex(0xc39960ff), 2, 1)
+}
+
+licence_paper :: proc(b: ^ui.Box, user: rawptr, dc: ^draw.Context) {
+	r := b.rect
+	color := (^draw.Color)(user)^
+	draw.rect(dc, draw.rect_pad(r, 10), draw.hex(0x180b06ff), 6)
+	draw.rect(dc, draw.rect_pad(r, 7), draw.hex(0xcca267ff), 4, 2)
+	draw.rect(dc, r, color, 3)
+	draw.image(dc, materials, r, box(1, 1, 1280, 510), draw.hex(0xffffff30), radius = 3)
+	draw.rect(dc, draw.rect_pad(r, -8), draw.hex(0xb78a48aa), 2, 1)
+	for x in [r.min.x + 19, r.max.x - 19] {
+		for y in [r.min.y + 19, r.max.y - 19] {
+			draw.image(dc, brass_face, {{x - 5, y - 5}, {x + 5, y + 5}}, radius = 5)
+			draw.line(dc, {x - 3, y + 1}, {x + 3, y - 1}, 1, draw.hex(0x624326ff))
+		}
+	}
+}
+
+licence_ornament :: proc(b: ^ui.Box, _: rawptr, dc: ^draw.Context) {
+	center := (b.rect.min + b.rect.max) * 0.5
+	length := (b.rect.max.x - b.rect.min.x) * 0.29
+	gold := draw.hex(0xab7635ff)
+	for side in [-1, 1] {
+		direction := f32(side)
+		draw.line(dc, center + {direction * 14, 0}, center + {direction * length, 0}, 1, gold)
+		draw.line(dc, center + {direction * 9, 0}, center + {0, 4}, 1.4, gold)
+		draw.line(dc, center + {direction * 9, 0}, center - {0, 4}, 1.4, gold)
+	}
+	draw.rect(dc, {center - {2, 2}, center + {2, 2}}, gold, 2)
+}
+
+licence_desk :: proc(s: ^Settings) {
+	em := ui.font_size()
+	width := s.state.window_size.x
+	gutter := max(1.6 * em, (width - 52 * em) / 2)
+	ui.next({width = ui.fill(), height = ui.fill()})
+	if ui.column(id = "###licence_desk") {
+		ui.parent_box().custom = licence_wood
+		ui.next({width = ui.fill(), height = ui.fill()})
+		if ui.scroll_y("###licence_scroll") {
+			ui.space(max(1.7, (s.state.window_size.y / em - 31) * 0.4))
+			ui.next({width = ui.fill(), height = ui.children_sum()})
+			if ui.row(id = "###desk_margins") {
+				ui.spacer(ui.px(gutter))
+				ui.next({width = ui.fill(), height = ui.children_sum()})
+				if ui.row(id = "###licence_paper") {
+					paper_color := ui.frame_new(draw.Color)
+					paper_color^ = ui.color("card background")
+					ui.parent_box().custom = licence_paper
+					ui.parent_box().custom_user = paper_color
+					ui.space(2.4)
+					ui.next({width = ui.fill(), height = ui.children_sum()})
+					if ui.column(id = "###licence_body") {
+						ui.space(1.7)
+						ui.next({width = ui.fill(), height = ui.px(3.2 * em), font = serif,
+							font_size = em * 2.2, text_align = .Center})
+						ui.label(i18n.tr("Ivoire License"))
+						ui.next({width = ui.fill(), height = ui.px(em * 1.1)})
+						ui.custom("###licence_ornament", licence_ornament, nil)
+						ui.space(0.7)
+						if !s.licence.status.registered && access != .Loading {
+							ui.next({width = ui.fill(), text_pad = 0})
+							ui.paragraph(licence_status())
+							ui.space(ui.ITEM_GAP)
+						}
+						licence_controls(s, em)
+						ui.space(1.8)
+					}
+					ui.space(2.4)
+				}
+				ui.spacer(ui.px(gutter))
+			}
+			ui.space(2)
+		}
+	}
+}

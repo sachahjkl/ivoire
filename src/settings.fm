@@ -5,6 +5,7 @@ fmt :: #import "std:format"
 #import "std:memory"
 #import "std:os"
 #import "std:strings"
+#import "std:threads"
 #import "trame:config"
 #import "trame:font"
 #import "trame:i18n"
@@ -68,7 +69,7 @@ Settings :: struct {
 	instruments_ready: bool,
 	note_names: bool,
 	last_frame:        int,
-	ready, show_licence, write_failed: bool,
+	ready, focus_key, show_licence, write_failed: bool,
 	events: []platform.Event,
 }
 
@@ -248,7 +249,7 @@ settings_poll :: proc() {
 	settings_instruments(s)
 	if prefs_page.licence_registered(&s.licence) {
 		// Keep the receipt on screen when activation ends a blocked trial.
-		if access != .Licensed && access != .Loading && p.licence { s.show_licence = true }
+		if access != .Licensed && access != .Loading && p.screen != .Piano { s.show_licence = true }
 		update_access(.Licensed)
 	} else if s.licence.read {
 		if access == .Loading || access == .Licensed { support.start() }
@@ -256,11 +257,8 @@ settings_poll :: proc() {
 	}
 	if s.show_licence && access != .Loading {
 		s.show_licence = false
-		p.licence      = true
 		prefs_page.flush(&s.page)
-		memory.free(s.page.current, context.allocator)
-		s.page.current, _ = strings.clone(prefs_page.LICENCE_PAGE, context.allocator)
-		ui.line_edit_clear(&s.page.query)
+		activate(.Licence, 0)
 	}
 	if prefs_page.themes_file_poll(&s.themes, &s.state) || s.scheme != platform.color_scheme_serial() {
 		settings_apply(nil, prefs_page.THEME_PREF, &s.prefs)
@@ -271,45 +269,43 @@ settings_poll :: proc() {
 }
 
 settings_boxes :: proc(s: ^Settings) {
-	if !play_blocked() && !ui.file_dialog_shown(&s.state) &&
-	(prefs_page.escape_leaves(&s.page) || ui.key_press(.Comma, {.Ctrl})) {
-		prefs_page.flush(&s.page)
-		p.licence = false
-	}
-	ui.next({width = ui.fill(), height = ui.px(ui.font_size() * 3)})
-	if ui.title_bar("###settings_title", { .Draw_Background }) {
-		ui.space(ui.SPACE_2)
+	desk := p.screen == .Licence
+	escape := !ui.file_dialog_shown(&s.state) && (desk ?
+		!s.licence.confirm && ui.key_press(.Escape): prefs_page.escape_leaves(&s.page))
+	leave := escape || ui.key_press(desk ?.L: .Comma, {.Ctrl})
+	ui.next({width = ui.fill(), height = ui.px(ui.font_size() * 3.8)})
+	if ui.title_bar("###settings_title") {
+		ui.parent_box().custom = piano_title
+		ui.space(1)
 		if !play_blocked() {
-			if ui.button("back", i18n.tr("Back"), lucide.ARROW_LEFT, { icon_font = ui.lucide_icons() }).clicked {
-				prefs_page.flush(&s.page)
-				p.licence = false
-			}
+			if ui.button("back", i18n.tr("Piano"), lucide.ARROW_LEFT, {icon_font = ui.lucide_icons()}).clicked { leave = true }
 			ui.space(ui.ITEM_GAP)
 		}
-		ui.next({width = ui.fill()})
-		ui.label(fmt.temp("{}###settings", i18n.tr("Settings")))
+		ui.spacer(ui.fill())
 		if s.write_failed {
-			ui.next({width = ui.text_size(), height = ui.pct(1)})
 			if ui.tags("bad") { ui.label(i18n.tr("The preferences cannot be written")) }
-		} else if access != .Licensed {
-			ui.next({width = ui.text_size(), height = ui.pct(1)})
-			ui.label(fmt.temp("{}###trial", licence_status()))
 		}
-		ui.space(ui.ITEM_GAP)
-		if s.page.current == prefs_page.LICENCE_PAGE {
-			if ui.button("site", i18n.tr("Website"), lucide.EXTERNAL_LINK, { icon_font = ui.lucide_icons() }).clicked {
-				ui.open(product.SITE_URL, .Url)
-			}
-			ui.space(ui.ITEM_GAP)
+		if s.window == nil || platform.is_integrated_title(s.window) {
+			ui.next({width = ui.children_sum(), height = ui.pct(0.58), bg = ui.color("card background")})
+			if ui.row(.Center, {.Draw_Background}, "###caption_plate") { ui.window_buttons() }
+			ui.space(0.9)
 		}
-		ui.window_buttons()
+	}
+	if leave && !play_blocked() && !ui.file_dialog_shown(&s.state) {
+		prefs_page.flush(&s.page)
+		s.licence.confirm = false
+		ui.line_edit_wipe(&s.licence.key)
+		p.screen = .Piano
+	}
+	if desk {
+		licence_desk(s)
+		return
 	}
 	o := prefs_page.Page_Options {
 		pages = SETTINGS_PAGES[:], file = s.files.prefs,
 		task = piano_settings_task, page_lead = piano_settings_lead,
 		themes = collections.to_slice(&s.themes.all), themes_light = s.shown.light, themes_file = &s.themes,
 		icon_font = ui.lucide_icons(), search_icon = lucide.SEARCH, reset_icon = lucide.ROTATE_CCW,
-		licence = &s.licence,
 	}
 	updates_options(&o)
 	ui.next({width = ui.fill(), height = ui.fill()})
@@ -335,6 +331,63 @@ paint_settings :: proc(pixels: [2]int) {
 	ui.draw_tree(&s.state, &surface.drawing)
 }
 
+test_licence_desk :: proc(s: ^Settings, layout: Layout) {
+	// The production verifier rejects this input without ever accessing the user's store.
+	options := s.licence.options
+	options.store.memory = true
+	prefs_page.licence_init(&s.licence, &s.state, options)
+	wait_for_licence(s)
+	assert(!prefs_page.licence_registered(&s.licence))
+	render_piano(MINIMUM_SIZE, layout, false)
+	pointer(MINIMUM_SIZE.x - 75, MINIMUM_SIZE.y - 28, true)
+	assert(p.screen == .Licence)
+	render_piano(MINIMUM_SIZE, layout, false)
+	field := ui.box_find(&s.state, "licence_key")
+	assert(field != nil && field.a11y != nil && field.a11y.role == .Text_Input)
+	assert(ui.focus_key_of(&s.state) == field.key)
+	for name in ["licence_file", "licence_register", "back", "licence_site"] {
+		control := ui.box_find(&s.state, name)
+		assert(control != nil && control.a11y != nil && control.a11y.role == .Button)
+		assert(control.rect.min.x >= 0 && control.rect.max.x <= f32(MINIMUM_SIZE.x))
+	}
+	assert(.Disabled in ui.box_find(&s.state, "licence_register").flags)
+	s.events = {{kind = .Key_Press, key = .Tab}}
+	render_piano(MINIMUM_SIZE, layout, false)
+	assert(ui.focus_key_of(&s.state) == ui.box_find(&s.state, "licence_file").key)
+	s.events = {{kind = .Key_Press, key = .Tab, mods = {.Shift}}}
+	render_piano(MINIMUM_SIZE, layout, false)
+	assert(ui.focus_key_of(&s.state) == ui.box_find(&s.state, "licence_key").key)
+	s.events = {{kind = .Text, text = 'x'}}
+	render_piano(MINIMUM_SIZE, layout, false)
+	assert(ui.line_edit_string(&s.licence.key) == "x")
+	s.events = {{kind = .Key_Press, key = .Return}}
+	render_piano(MINIMUM_SIZE, layout, false)
+	s.events = nil
+	wait_for_licence(s)
+	assert(s.licence.problem != "" && !prefs_page.licence_registered(&s.licence))
+	render_piano(MINIMUM_SIZE, layout, false)
+	s.events = {{kind = .Key_Press, key = .Escape}}
+	render_piano(MINIMUM_SIZE, layout, false)
+	s.events = nil
+	assert(p.screen == .Piano && ui.line_edit_string(&s.licence.key) == "")
+	assert(route_screen({kind = .Key_Press, key = .L, mods = {.Ctrl}}))
+	assert(p.screen == .Licence)
+	render_piano(MINIMUM_SIZE, layout, false)
+	s.events = {{kind = .Key_Press, key = .L, mods = {.Ctrl}}}
+	render_piano(MINIMUM_SIZE, layout, false)
+	s.events = nil
+	assert(p.screen == .Piano)
+}
+
+wait_for_licence :: proc(s: ^Settings) {
+	deadline := now_ms() + 5000
+	for s.licence.busy && now_ms() < deadline {
+		if ui.posts_pending(&s.state) { ui.drain_posts(&s.state) }
+		threads.yield()
+	}
+	assert(!s.licence.busy && s.licence.read)
+}
+
 test_settings :: proc() -> bool {
 	s := &settings
 	if s.files.prefs != "" || !s.ready do return false
@@ -342,7 +395,7 @@ test_settings :: proc() -> bool {
 	config.set_bool(&s.prefs, NOTE_NAMES_PREF, false)
 	if s.note_names do return false
 	config.set_bool(&s.prefs, NOTE_NAMES_PREF, true)
-	activate(.Licence, 0)
+	activate(.Settings, 0)
 	layout := layout_for(MINIMUM_SIZE)
 	render_piano(MINIMUM_SIZE, layout, false)
 
@@ -364,8 +417,12 @@ test_settings :: proc() -> bool {
 	if !test_settings_reopen() do return false
 	activate(.Language, 0)
 	if !p.in_french || i18n.tr("Settings") != "Réglages" do return false
-	memory.free(s.page.current, context.allocator)
-	s.page.current, _ = strings.clone(prefs_page.LICENCE_PAGE, context.allocator)
+	s.events = {{kind = .Key_Press, key = .Comma, mods = {.Ctrl}}}
+	render_piano(MINIMUM_SIZE, layout, false)
+	s.events = nil
+	if p.screen != .Piano do return false
+	test_licence_desk(s, layout)
+	activate(.Licence, 0)
 	render_piano(MINIMUM_SIZE, layout, false)
 	if ui.licence_card_look(&s.state, "licence_card").found do return false
 	ui.set_licence_card_flat(&s.state, true)
@@ -376,7 +433,7 @@ test_settings :: proc() -> bool {
 	s.events = {{kind = .Key_Press, key = .Escape}}
 	render_piano(MINIMUM_SIZE, layout, false)
 	s.events = nil
-	return !p.licence
+	return p.screen == .Piano
 }
 
 test_settings_reopen :: proc() -> bool {
@@ -403,9 +460,9 @@ test_settings_reopen :: proc() -> bool {
 	s.events = {{kind = .Key_Press, key = .Escape}}
 	render_piano(WINDOW_SIZE, layout, false)
 	s.events = nil
-	if p.licence do return false
+	if p.screen != .Piano do return false
 	render_piano(WINDOW_SIZE, layout, false)
-	activate(.Licence, 0)
+	activate(.Settings, 0)
 	render_piano(WINDOW_SIZE, layout, false)
 	actual := render.read_pixels(&surface.renderer)
 	defer memory.free(actual, context.allocator)
