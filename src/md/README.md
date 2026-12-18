@@ -5,9 +5,13 @@ Give each playing surface one uninterrupted reflection. Joining translucent stri
 on the sharps at fractional scales. Bake fine grain and distant reflections into a shared material
 atlas. Draw the front lip, bevel and cast shadow at the key's current travel. The physical outline
 stays under the pointer while the playing surface sinks.
-Use one continuous walnut frame around the window. A brass line follows the inside of the
-outer bevel. Recess the score, register and key bed into the same side rails. Leave the top
-and bottom controls inside the frame so the trim never looks like a clickable control.
+Use the key shapes and the spacing of the transport in Piano settings. Keep the score and
+keyboard legible at reduced height. Use the player's contrast choice for the controls.
+Use one continuous walnut frame around the window. Keep the edges free of decorative lines.
+Recess the score, register and key bed into the same side rails. Let players hide note names
+to practise reading the score. Match the current measure to the guided keys and playback controls.
+Use the full computer key map in Piano settings. Show the current chord markers and key
+bindings without playing audio. Derive contrast from the palette, including in dark mode.
 Keep the instrument, practice mode and repertoire independent. The workshop plays any chart.
 Categories describe the music, not the controls. Preserve collection names supplied by the
 player, across searches and transpositions. Never infer jazz from a chord or the export format.

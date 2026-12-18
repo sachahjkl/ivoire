@@ -207,14 +207,16 @@ paint_keys :: proc(current: jazz.Chord) {
 			if guide || melodic || active {
 				inset := black ?2: 1
 				shade(x + inset, y, w - 2 * inset, front - y - 2, 3, (light << 8) | 12, (light << 8) | (black ?116: 171))
-				rect(mid - 5, front - 53, 10, 10, 5, black ?0x15120f: 0x77583a)
-				shade(mid - 4, front - 52, 8, 8, 4, black ?0xfff8ddff: 0x422a10ff, black ?0xe9ca8aff: 0x86602aff)
+				// The melody stays distinct from a held chord without relying on colour.
+				radius := melodic || melody_demo ?2: 6
+				rect(mid - 6, front - 54, 12, 12, radius, black ?0xfff4cd: ink)
+				if !black { fg = ink }
 			}
 			if p.ringing[n] && !active {
 				shade(mid - 9, front - 39, 18, 3, 1, 0x43688eff, 0x87bce8ff)
 			}
 			center_label(x, front - 35, w, 28, 16, fg, computer_label(n, line))
-			if !black {
+			if !black && settings.note_names {
 				name := pitch_name(n)
 				if n % 12 == 0 { name = fmt.temp("{}{}", name, n / 12 - 1) }
 				// Leave room between the black key fronts and the guide lights.

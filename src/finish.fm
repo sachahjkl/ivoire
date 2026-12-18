@@ -125,24 +125,6 @@ cabinet :: proc(w, h: int) {
 	shade(1, 2, 5, h - 4, 0, 0xf2bc7777, 0x34140800, true)
 	shade(w - 6, 2, 5, h - 4, 0, 0x240d0300, 0x0d0502de, true)
 	shade(1, h - 6, w - 2, 5, 0, 0x230b0300, 0x0b0402ee)
-	trim(0, 0, w, h, 0, 0x100704ff)
-	trim(5, 5, w - 10, h - 10, 2, 0x1b0b06ff)
-	trim(6, 6, w - 12, h - 12, 2, 0xc39960ff)
-	trim(7, 7, w - 14, h - 14, 1, 0x4c2b14ff)
-	shade(8, 8, w - 16, 6, 0, 0x10060393, 0x10060300)
-	shade(8, 8, 7, h - 16, 0, 0x10060373, 0x10060300, true)
-	shade(w - 15, 8, 7, h - 16, 0, 0x10060300, 0x1006038a, true)
-	shade(8, h - 12, w - 16, 4, 0, 0x0a040200, 0x160a05ac)
-
-	height := h - 48 - start
-	trim(17, start - 1, w - 34, height + 2, 5, 0xdaa2649a)
-	trim(18, start, w - 36, height, 4, 0x170903ff)
-	trim(19, start + 1, w - 38, height - 2, 3, 0x241006ff)
-	shade(19, h - 49, w - 38, 3, 0, 0x100604ff, 0xa8723eff)
-}
-
-trim :: proc(x, y, w, h, r: int, color: u32) {
-	draw.rect(&surface.drawing, box(x, y, w, h), draw.hex(color), f32(r), 1)
 }
 
 // Keep both sides of a circular bezel on the same pixel phase.

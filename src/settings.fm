@@ -24,15 +24,19 @@ INSTRUMENT_PREF :: "piano.instrument"
 ZOOM_PREF :: "appearance.zoom"
 
 INSTRUMENTS :: ["Yamaha C5", "Rhodes", "Organ", "Steinway B", "Knight upright", "Kawai grand"]
-PIANO_PREFS := [2]config.Def {
+NOTE_NAMES_PREF :: "piano.note_names"
+PIANO_PREFS := [3]config.Def {
+	{name = NOTE_NAMES_PREF, title = "Show note names on white keys", kind = .Bool, default = {b = true},
+		description = "Show note names on the white keys."},
 	{name = VOLUME_PREF, title = "Volume", kind = .Int, default = {i = 72},
 		bounded = true, min = 0, max = 100, description = "Set the instrument volume."},
-	{name = AZERTY_PREF, title = "AZERTY", kind = .Bool,
+	{name = AZERTY_PREF, title = "Use the AZERTY keyboard layout", kind = .Bool,
 		description = "Use Q and Z instead of A and W."},
 }
 
 SETTINGS_PAGES := [9]prefs_page.Page_Info {
-	{category = "piano", title = "Piano", icon = lucide.MUSIC},
+	{category = "piano", title = "Piano", icon = lucide.MUSIC,
+		names = {INSTRUMENT_PREF, VOLUME_PREF, NOTE_NAMES_PREF, AZERTY_PREF}},
 	{category = "general", title = "General", icon = lucide.SETTINGS,
 		names = {prefs_page.LANGUAGE_PREF, prefs_page.FILE_DIALOG_PREF}},
 	{category = "appearance", title = "Appearance", icon = lucide.PALETTE},
@@ -62,6 +66,7 @@ Settings :: struct {
 	font_size: f32,
 	instrument_names:  [len(INSTRUMENTS)]string,
 	instruments_ready: bool,
+	note_names: bool,
 	last_frame:        int,
 	ready, show_licence, write_failed: bool,
 	events: []platform.Event,
@@ -97,6 +102,9 @@ settings_apply :: proc(_: rawptr, name: string, prefs: ^config.Prefs) {
 	if name == "" || name == prefs_page.LANGUAGE_PREF {
 		p.in_french = i18n.current() != nil && i18n.primary_of(i18n.current().tag) == "fr"
 		s.licence.options.explanation = i18n.tr("After 30 days, you need a license to play.")
+	}
+	if name == "" || name == NOTE_NAMES_PREF {
+		s.note_names = config.bool_of(prefs, NOTE_NAMES_PREF)
 	}
 	if name == "" || name == AZERTY_PREF {
 		for i in 0..<2 { key(codes[i], false) }
@@ -194,6 +202,14 @@ settings_loaded :: proc(_: rawptr, _: u64) {
 
 settings_init :: proc(window: ^platform.Window) {
 	settings.window = window
+	ui.set_app_look(&settings.theme, ui.App_Look {
+		form = {knob = .Keys, shape = ui.Theme_Shape {.Control = 0.21, .Row = 0.22, .Card = 0.38, .Dialog = 0.5,
+			.Menu = 0.32, .Tooltip = 0.24, .Scroll_Thumb = 2, .Scroll_Arrow = 1}},
+		type = {.Heading = {1.38, .Bold}, .Note = {0.96, .Regular}},
+		spacing = {.Page = 1.65, .Card = 1, .Row = 0.62, .Group = 1.4, .Item = 0.65},
+		control_height = 2.25, button_inset = 0.95, icon_size = 1.15, slider_track = 0.32,
+		texture = .Wash, texture_strength = 0.22, selection = {.Nav = 0.24}, press_strength = 1.2,
+	})
 	ui.init(&settings.state, &surface.fonts, &settings.theme)
 	if headless {
 		settings_read(nil)
@@ -290,6 +306,7 @@ settings_boxes :: proc(s: ^Settings) {
 	}
 	o := prefs_page.Page_Options {
 		pages = SETTINGS_PAGES[:], file = s.files.prefs,
+		task = piano_settings_task, page_lead = piano_settings_lead,
 		themes = collections.to_slice(&s.themes.all), themes_light = s.shown.light, themes_file = &s.themes,
 		icon_font = ui.lucide_icons(), search_icon = lucide.SEARCH, reset_icon = lucide.ROTATE_CCW,
 		licence = &s.licence,
@@ -321,6 +338,10 @@ paint_settings :: proc(pixels: [2]int) {
 test_settings :: proc() -> bool {
 	s := &settings
 	if s.files.prefs != "" || !s.ready do return false
+	if !s.note_names do return false
+	config.set_bool(&s.prefs, NOTE_NAMES_PREF, false)
+	if s.note_names do return false
+	config.set_bool(&s.prefs, NOTE_NAMES_PREF, true)
 	activate(.Licence, 0)
 	layout := layout_for(MINIMUM_SIZE)
 	render_piano(MINIMUM_SIZE, layout, false)

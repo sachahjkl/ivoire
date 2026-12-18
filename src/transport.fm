@@ -16,13 +16,14 @@ transport_keys :: proc(x, y: int) {
 
 deck_key :: proc(x, y, w: int, action: Action, title: string, running: bool) {
 	hover := inside(x, y, w, 34) && !(p.menu || p.licence || p.ports)
-	top   := control_cap(x, y, w, 34, .Ebony, cap_down(running, hover), hover)
-	cy    := top + 13
-	text  := running ?i18n.tr("Stop"): title
-	size  := font.text_width(&surface.fonts, surface.face, 14, text) > f32(w - 44) ?12: 14
-	cap_label(x + 24, top, w - 39, 26, size, champagne, text, .Champagne)
-	transport_mark(action, x + 15, cy + 1, running, 0x100d0bff)
-	transport_mark(action, x + 15, cy, running, (champagne << 8) | 255)
+	gold := running || action == .Example
+	color: u32 = gold ?ink: champagne
+	top := control_cap(x, y, w, 34, gold ?.Brass: .Ebony, cap_down(running, hover), hover)
+	cy := top + 13
+	text := running ?i18n.tr("Stop"): title
+	size := font.text_width(&surface.fonts, surface.face, 14, text) > f32(w - 44) ?12: 14
+	cap_label(x + 24, top, w - 39, 26, size, color, text, gold ?.Cut: .Champagne)
+	transport_mark(action, x + 15, cy, running, (color << 8) | 255)
 	lamp(x + w - 11, cy, amber, running, radius = 7)
 	region(x, y, w, 34, action)
 }

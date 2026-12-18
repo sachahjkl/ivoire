@@ -1,5 +1,21 @@
 language fr
 
+en Choose your sound
+fr Choisir le son
+
+en Find your keys
+fr Repérer les touches
+
+en Use the AZERTY keyboard layout
+fr Utiliser un clavier AZERTY
+
+en Show note names on white keys
+fr Afficher les notes sur les touches blanches
+
+
+en Show note names on the white keys.
+fr Afficher le nom des notes sur les touches blanches.
+
 en Free Play
 fr Jeu libre
 
