@@ -154,7 +154,7 @@ package_windows :: proc(trame, bank: string) -> bool {
 		{fmt.temp("{}/LICENSE", trame), "licenses/Trame-LICENSE.txt"},
 		{fmt.temp("{}/NOTICE.md", trame), "licenses/Trame-NOTICE.md"},
 		{fmt.temp("{}/src/font/data/Roboto-LICENSE.txt", trame), "licenses/Roboto-LICENSE.txt"},
-		{fmt.temp("{}/src/font/data/PaperMono-OFL.txt", trame), "licenses/PaperMono-OFL.txt"},
+		{fmt.temp("{}/src/font/data/RysanaMono-LICENSE.txt", trame), "licenses/RysanaMono-LICENSE.txt"},
 		{fmt.temp("{}/src/lucide/LICENSE.txt", trame), "licenses/Lucide-LICENSE.txt"},
 	}
 

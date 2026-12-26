@@ -260,7 +260,9 @@ and to the left. The contact shadow closes as the key travels. Reserve the trave
 inside the frame so the keyboard never moves.
 Engrave the platform symbol beside each download name. Keep the names as the accessible
 labels and the arrows as the action. The archive contains the application and its font
-licenses, not the Nix build environment. Describe the trial for the linked build only.
+licenses, not the Nix build environment. The Windows archive includes Trame's embedded
+monospace font license because the settings share Trame's text faces.
+Describe the trial for the linked build only.
 
 MIDI and local OSC feed the same note state as the computer keyboard. Keep sources and channels distinct
 so releasing one never silences another. Only local gestures and playback go to MIDI out to prevent feedback.

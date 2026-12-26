@@ -19,4 +19,5 @@ The executable contains the Direct3D 12 Agility SDK runtime. Ivoire extracts it 
 ## Licenses
 
 See `licenses/` for the third-party licenses.
+See `licenses/RysanaMono-LICENSE.txt` for the default monospace font in Settings.
 See `licenses/Salamander-LICENSE.txt` for the audio sources and licenses.
