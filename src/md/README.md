@@ -46,6 +46,7 @@ identify the running transport. Keep the stop mark on that key so stopping needs
 Computer keys and pointer gestures can hold the same pitch. Release it only after the last source lets go.
 On macOS, keep the native title bar above the walnut header. AppKit positions its buttons in points.
 Scaling the keyboard must never move Free Play under those buttons. Let the recording controls use the right edge.
+Keep the macOS window outside the title bar preference binding. Applying a saved value after startup can put the buttons back over the piano.
 On Linux and Windows, the center of the integrated header moves the window. Instrument controls must never begin a window drag.
 Use the same layout for pointer coordinates and window controls at every scale.
 Space and the sustain switch operate the same latch. Ignore repeats and releases. Keep pedal resonance

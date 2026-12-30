@@ -370,12 +370,6 @@ run :: proc(options: Options) -> bool {
 			_ = os.write_standard_error("Ivoire: cannot open the window.\n")
 			return false
 		}
-		#if build_target.OS == .Darwin {
-			if platform.is_integrated_title(window) {
-				_ = os.write_standard_error("Ivoire: the piano requires a separate macOS title bar.\n")
-				return false
-			}
-		}
 		ok = render.init_window(&surface.renderer, window, window.size)
 	}
 	if !ok {

@@ -80,10 +80,14 @@ settings_read :: proc(_: rawptr) {
 	s.files   = prefs_page.program_files(support.PROGRAM, memory = headless)
 	defaults := prefs_page.STANDARD_DEFAULTS
 	defaults.app_name, defaults.theme = "Ivoire", "Champagne"
-	defaults.values = {{prefs_page.LANGUAGE_PREF, "en"}}
+	defaults.system_title = !INTEGRATED_TITLE
+	defaults.values       = {{prefs_page.LANGUAGE_PREF, "en"}}
 	updates_defaults(&defaults)
 	s.prefs = config.prefs_make()
 	prefs_page.standard_register(&s.prefs, prefs_page.STANDARD_ALL - {.Keys}, defaults)
+	#if !INTEGRATED_TITLE {
+		config.entry(&s.prefs, config.ref_of(&s.prefs, prefs_page.SYSTEM_TITLE_PREF)).def.hidden = true
+	}
 	updates_register(&s.prefs)
 	config.register(&s.prefs, PIANO_PREFS)
 	if s.files.prefs != "" {
@@ -172,8 +176,13 @@ settings_loaded :: proc(_: rawptr, _: u64) {
 	if path := config.string_of(&s.prefs, prefs_page.EMOJI_FONT_PREF); path != "" {
 		font.set_emoji_source(&surface.fonts, path)
 	}
+	// AppKit owns the title bar even when a shared profile asks for integrated controls.
+	title_window := s.window #if INTEGRATED_TITLE else nil
 	prefs_page.standard_watch(&s.standard, &s.prefs, &s.state,
-		{renderer = &surface.renderer, fonts = &surface.fonts, window = s.window, pacer = &s.pacer})
+		{renderer = &surface.renderer, fonts = &surface.fonts, window = title_window, pacer = &s.pacer})
+	#if !INTEGRATED_TITLE {
+		if s.window != nil { assert(!platform.is_integrated_title(s.window)) }
+	}
 	options := prefs_page.Licence_Options {
 		store = {product = product.LICENCE, program = support.PROGRAM}, owner = s.window,
 		name = "Ivoire", vendor = "Froment Software", logo = #load("../web/ivoire.png"),
@@ -394,6 +403,10 @@ wait_for_licence :: proc(s: ^Settings) {
 
 test_settings :: proc() -> bool {
 	s := &settings
+	#if !INTEGRATED_TITLE {
+		if !config.entry(&s.prefs, config.ref_of(&s.prefs, prefs_page.SYSTEM_TITLE_PREF)).def.hidden do return false
+		if !config.bool_of(&s.prefs, prefs_page.SYSTEM_TITLE_PREF) do return false
+	}
 	if s.files.prefs != "" || !s.ready do return false
 	if !s.note_names do return false
 	config.set_bool(&s.prefs, NOTE_NAMES_PREF, false)
