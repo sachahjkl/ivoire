@@ -102,6 +102,18 @@ test_dials :: proc() -> bool {
 	pointer(vx, vy, false)
 	if p.volume != 100 || dial_drag != nil do return false
 	p.ports = false
+	#if MAC_PIANO {
+		pointer(vx, vy + 16, true)
+		if p.volume != 50 do return false
+		pointer(volume.x + volume.w - 1, vy + 16, true)
+		pointer(vx, vy, false)
+		if p.volume != 100 do return false
+		pointer(tempo.x, ty + 16, true)
+		if p.tempo != 1 do return false
+		pointer(tempo.x + tempo.w - 1, ty + 16, true)
+		pointer(tx, ty, false)
+		if p.tempo != 999 do return false
+	}
 	render_piano(MINIMUM_SIZE, layout, false)
 	pointer(vx, vy, true)
 	if dial_drag == nil do return false
@@ -315,11 +327,10 @@ test_piano :: proc() -> bool {
 	if !test_window_zoom() do return false
 	if !test_practice_tempo() do return false
 	mixer: synth.Synth
-	instrument := p.instrument
+	instrument := synth.STEINWAY #if target.OS == .Darwin else p.instrument
 	#if target.OS == .Darwin {
 		// The installed test has no environment override. A missing bank must not pass with a synthesized voice.
 		if !synth.instrument_available(synth.STEINWAY) || synth.instrument_removable(synth.STEINWAY) do return false
-		instrument = synth.STEINWAY
 	}
 	synth.start_voice(&mixer, 60, 90, instrument)
 	attack: [2400]synth.Stereo_Frame

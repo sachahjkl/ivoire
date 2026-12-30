@@ -107,6 +107,15 @@ route_screen :: proc(event: platform.Event) -> bool {
 }
 
 window_loop :: proc(window: ^platform.Window) {
+	native_toolbar: rawptr
+	#if build_target.OS == .Darwin {
+		native_toolbar = open_native_toolbar(window)
+	}
+	defer {
+		#if build_target.OS == .Darwin {
+			ivoire_toolbar_close(native_toolbar)
+		}
+	}
 	zoom_state    := &settings.state
 	settings_open := false
 	search.window  = window
@@ -244,6 +253,9 @@ window_loop :: proc(window: ^platform.Window) {
 			}
 		}
 
+		#if build_target.OS == .Darwin {
+			if dispatch_native_toolbar(native_toolbar) { next_frame = 0 }
+		}
 		if p.screen != .Piano {
 			left_down     = false
 			title_pressed = nil
@@ -277,6 +289,9 @@ window_loop :: proc(window: ^platform.Window) {
 		read_ports()
 		if p.menu && book.submit { navigate_book(.Return) }
 		tick(now)
+		#if build_target.OS == .Darwin {
+			update_native_toolbar(native_toolbar)
+		}
 		repaint := platform.take_paint_request(window)
 		if repaint || now >= next_frame {
 			if window.size.x > 0 && window.size.y > 0 && !platform.is_minimized(window) {

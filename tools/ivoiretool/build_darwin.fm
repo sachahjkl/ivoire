@@ -29,12 +29,20 @@ build_app :: proc(trame: string, release: bool) -> bool {
 
 	decoder :: "build/ivoire.bank.o"
 	output :: "build/ivoire.output.o"
+	toolbar :: "build/ivoire.toolbar.o"
+	toolbar_test :: "build/toolbar-test"
 	test :: "build/audio-queue-test"
+	defer _ = os.remove(toolbar)
+	defer _ = os.remove(toolbar_test)
 	defer _ = os.remove(decoder)
 	defer _ = os.remove(output)
 	defer _ = os.remove(test)
 	if !execute({ "clang", "-std=c11", "src/audio/tests/output_darwin_test.c", "-o", test }) do return false
 	if !execute({ test }) do return false
+	if !execute({ "clang", "-std=c11", "src/tests/toolbar_darwin_test.c", "-o", toolbar_test }) do return false
+	if !execute({ toolbar_test }) do return false
+	if !execute({ "clang", "-arch", toolbox.DARWIN_ARM64_ARCH, "-mmacosx-version-min=" + toolbox.DARWIN_MINIMUM_VERSION,
+			"-fobjc-arc", release ?"-O2": "-O0", "-c", "src/native/toolbar_darwin.m", "-o", toolbar}) do return false
 	if !execute({ "clang", "-arch", toolbox.DARWIN_ARM64_ARCH, "-mmacosx-version-min=" + toolbox.DARWIN_MINIMUM_VERSION,
 			"-std=c11", release ?"-O2": "-O0", "-c", "src/audio/native/output_darwin.c", "-o", output}) do return false
 	if !execute({ "clang", "-arch", toolbox.DARWIN_ARM64_ARCH, "-mmacosx-version-min=" + toolbox.DARWIN_MINIMUM_VERSION,
@@ -44,8 +52,8 @@ build_app :: proc(trame: string, release: bool) -> bool {
 			pkg = project.src, out = PROGRAM, target = "darwin", .release,
 			collections = toolbox.project_collections(project),
 			defines     = toolbox.project_defines(project, .Darwin, linked = true),
-			link_native = true, extra_libs = {decoder, output},
+			link_native = true, extra_libs = {decoder, output, toolbar},
 			extra_link_flags = {"-framework", "AudioToolbox", "-framework", "CoreAudio", "-framework", "CoreMIDI",
-				"-framework", "IOKit", "-framework", "Security"},
+				"-framework", "IOKit", "-framework", "Security", "-framework", "AppKit", "-lobjc"},
 		}, {echo = true})
 }

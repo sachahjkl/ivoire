@@ -1,0 +1,110 @@
+#module main
+
+#import "base:target"
+fmt :: #import "std:format"
+#import "trame:i18n"
+#import "audio"
+
+MAC_PIANO :: target.OS == .Darwin || #config(IVOIRE_MAC_LAYOUT_TEST, false)
+
+mac_button :: proc(x, y, w: int, text: string, a: Action, v: int = 0, on: bool = false, enabled: bool = true) {
+	hot := enabled && inside(x, y, w, 32)
+	rect(x, y, w, 32, 8, on ?0x0066cc: 0xd8d8dc)
+	rect(x + 1, y + 1, w - 2, 30, 7, on ? (hot ?0x0053b0: 0x0066cc): hot ?0xe9eef6: 0xffffff)
+	center_label(x, y, w, 32, 15, !enabled ?0x929297: on ?0xffffff: 0x1d1d1f, text)
+	if enabled { region(x, y, w, 32, a, v) }
+}
+
+mac_track_value :: proc(track: Hit, x: int) {
+	fraction := clamp(f32(x - track.x) / f32(track.w - 1), 0, 1)
+	value    := track.action == .Volume ?100 * fraction: fraction <= 0.8 ?300 * fraction: 240 + (fraction - 0.8) * 3795
+	_, _      = dial_apply(track.action, value)
+}
+
+mac_value :: proc(x, y: int, action: Action, text: string, fraction: f32) {
+	width :: 128
+	hot := inside(x, y - 6, width, 46)
+	center_label(x, y - 5, width, 26, 15, hot ?0x0066cc: 0x1d1d1f, text)
+	rect(x, y + 26, width, 4, 2, 0xd1d1d6)
+	fill := int(f32(width) * fraction)
+	rect(x, y + 26, fill, 4, 2, 0x0066cc)
+	rect(x + fill - 6, y + 22, 12, 12, 6, 0x0066cc)
+	region(x, y - 6, width, 46, action)
+}
+
+mac_instrument :: proc(w: int) {
+	y := piano_key_top()
+	x := REGISTER_X
+	if len(piano_choices) != 0 {
+		piano := pianos[p.piano_choice]
+		// The selector owns its press before the ordinary buttons see it.
+		rect(x, y, PIANO_KEY_WIDTH, PIANO_KEY_HEIGHT, 8, 0xd8d8dc)
+		rect(x + 1, y + 1, PIANO_KEY_WIDTH - 2, PIANO_KEY_HEIGHT - 2, 7, 0xffffff)
+		center_label(x, y, PIANO_KEY_WIDTH - 14, PIANO_KEY_HEIGHT, 14, p.instrument == piano.instrument ?0x0066cc: 0x1d1d1f, i18n.tr(piano.name))
+		label(x + PIANO_KEY_WIDTH - 17, y + 7, 15, 0x636366, "▾")
+		x += PIANO_KEY_WIDTH + 4
+	}
+
+	for voice in other_voices {
+		mac_button(x, y + 1, 68, i18n.tr(voice.name), .Voice, voice.instrument, p.instrument == voice.instrument)
+		x += 72
+	}
+
+	right  := w - 298
+	middle := (x + right) / 2
+	mac_value(middle - (right - x) / 4 - 64, y, .Volume, fmt.temp("Volume  {}%", p.volume), f32(p.volume) / 100)
+	tempo := p.tempo <= 240 ?f32(p.tempo) / 300: 0.8 + f32(p.tempo - 240) / 3795
+	mac_value(middle + (right - x) / 4 - 64, y, .Tempo, fmt.temp(p.suggested_tempo ?"≈{} bpm": "{} bpm", p.tempo), tempo)
+	if p.free {
+		mac_button(right + 96, y, 34, "−", .Octave, -1, enabled = p.octave > -3)
+		center_label(right + 130, y, 114, 32, 15, 0x1d1d1f, fmt.temp("Octave {}", p.octave))
+		mac_button(right + 244, y, 34, "+", .Octave, 1, enabled = p.octave < 3)
+	} else {
+		names := [Hand]string {.Left = "Left hand", .Right = "Right hand", .Both = "Both hands"}
+		if p.in_french { names = { .Left = "Gauche", .Right = "Droite", .Both = "Ensemble" } }
+
+		for hand in Hand {
+			mac_button(right + int(hand) * 94, y + 1, 90, names[hand], .Hand, int(hand), p.hand == hand)
+		}
+	}
+}
+
+mac_footer :: proc(w, h: int, status: string) {
+	y := h - 41
+	mac_button(20, y, 108, p.in_french ?"Métronome": "Metronome", .Metronome, on = p.metronome)
+	mac_button(136, y, 110, p.in_french ?"Pédale": "Sustain", .Pedal, on = p.pedal)
+	if p.metronome {
+		beat := audio.metronome_beat()
+
+		for i in 1..=min(12, workshop_meter()) {
+			rect(250 + i * 11, y + 13, 6, 6, 3, beat == i ?0x0066cc: 0xc7c7cc)
+		}
+	}
+	if !p.free && p.outside > 0 {
+		center_label(w / 2 - 80, y, 160, 32, 15, 0xb32721, i18n.tr("Wrong note"))
+	}
+	center_label(w - 356, y, 226, 32, 14, 0x636366, status)
+	mac_button(w - 120, y, 100, i18n.tr("Licence"), .Licence)
+}
+
+mac_piano_selector :: proc(cursor: int) {
+	x, y := REGISTER_X, piano_popup_top()
+	w, h := PIANO_POPUP_WIDTH, piano_popup_height()
+	shadow(x, y, w, h, 9, 12, 0x00000044)
+	rect(x, y, w, h, 9, 0xffffff)
+
+	for row in 0..=len(piano_choices) {
+		top   := piano_popup_row_top(row)
+		focus := row == cursor
+		if focus { rect(x + 5, top, w - 10, PIANO_ROW_HEIGHT, 5, 0x0066cc) }
+		fg: u32 = focus ?0xffffff: 0x1d1d1f
+		if row == len(piano_choices) {
+			rect(x + 9, top - 3, w - 18, 1, 0, 0xd8d8dc)
+			center_label(x, top, w, PIANO_ROW_HEIGHT, 14, fg, fmt.temp("{}…", i18n.tr("Piano sounds")))
+		} else {
+			choice := piano_choices[row]
+			if choice == p.piano_choice { rect(x + 12, top + 10, 6, 6, 3, focus ?0xffffff: 0x0066cc) }
+			label(x + 24, top + 4, 14, fg, i18n.tr(pianos[choice].name))
+		}
+	}
+}

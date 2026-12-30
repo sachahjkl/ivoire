@@ -1,0 +1,131 @@
+#module main
+
+fmt :: #import "std:format"
+#import "jazz"
+#import "library"
+#import "trame:draw"
+#import "trame:font"
+#import "trame:i18n"
+
+mac_workshop :: proc(w: int, c: jazz.Chord) {
+	text :: 0x1d1d1f
+	secondary :: 0x636366
+	tint :: 0x0066cc
+
+	rect(0, 0, w, 302, 0, 0xf5f5f7)
+	mac_button(20, 16, 112, i18n.tr("Songbook"), .Menu)
+	label(148, 6, 23, text, fit_label(song(p.lesson), w - 604, 23))
+	label(148, 35, 15, secondary, melody_source_label(p.lesson))
+
+	unit := i18n.tr(abs(p.shift), "{} semitone", "{} semitones")
+	mac_button(w - 440, 16, 32, "−", .Shift, -1)
+	center_label(w - 408, 16, 116, 32, 15, text, fmt.temp(unit, p.shift))
+	mac_button(w - 292, 16, 32, "+", .Shift, 1)
+	play    := p.hand == .Left ?i18n.tr("Play chord"): (p.in_french ?"Écouter": "Listen")
+	example := p.mode == .Example
+	loop    := p.mode == .Sequence
+	mac_button(w - 240, 16, 120, example ?i18n.tr("Stop"): play, .Example, on = example)
+	mac_button(w - 112, 16, 92, loop ?i18n.tr("Stop"): i18n.tr("Loop"), .Sequence, on = loop)
+
+	rect(20, 64, w - 40, 232, 12, 0xdcdce0)
+	rect(21, 65, w - 42, 230, 11, 0xffffff)
+	mac_score_guidance(w, c)
+	n := steps()
+	if n == 0 do return
+	mac_button(w - 212, 82, 32, "‹", .Back, -1)
+	center_label(w - 180, 82, 108, 32, 15, secondary, fmt.temp("{} / {}", p.step + 1, n))
+	mac_button(w - 72, 82, 32, "›", .Back, 1)
+	rect(40, 158, w - 80, 1, 0, 0xe5e5ea)
+
+	// Keep the same page boundaries as the shared workshop.
+	cells := min(n, (w - 212) / 119)
+	start := min(p.step / cells * cells, max(0, n - cells))
+	// Leave room for ledger lines below the staff. Hit regions use window coordinates.
+	draw.push_transform(&surface.drawing, draw.affine_translate({0, -12}))
+	defer draw.pop_transform(&surface.drawing)
+
+	for line in 0..<5 { rect(40, 254 + line * 6, 49, 1, 0, 0xbfae98) }
+
+	music_sign(49, 272, ink, "")
+
+	for i in 0..<cells {
+		idx     := start + i
+		x       := 89 + i * (w - 132) / cells
+		cw      := 89 + (i + 1) * (w - 132) / cells - x
+		current := idx == p.step
+		ch      := chart(idx)
+		size    := len(ch.symbol) > 6 && cw < 145 ?19: 26
+		symbol  := short_text(ch.symbol, max(8, (cw - 8) / 11))
+		if p.hand != .Left && ch.notes[0] == 0 && melody(idx)[0] != 0 {
+			symbol = p.in_french ?"Appel": "Call"
+		}
+		width := int(font.text_width(&surface.fonts, serif, f32(size), symbol))
+		left  := x + (cw - width) / 2
+		engrave(left, 181, size, current ?tint: text, symbol)
+		if current || inside(x, 159, cw, 137) {
+			rect(left, 211, width, 2, 1, current ?tint: 0xc7c7cc)
+		}
+		staff(x, cw, idx, ch, current)
+		region(x, 159, cw, 137, .Step, idx)
+	}
+
+	rect(w - 46, 254, 1, 25, 0, secondary)
+	rect(w - 43, 254, 3, 25, 0, secondary)
+}
+
+mac_score_guidance :: proc(w: int, c: jazz.Chord) {
+	caption := c.function == "" ?c.symbol: c.function
+	tip     := c.tip
+	if p.hand != .Left && c.notes[0] == 0 && melody(p.step)[0] != 0 {
+		caption = p.in_french ?"Appel": "Call"
+		tip     = p.in_french ?"Main droite seule": "Right hand only"
+	} else if p.lesson >= jazz.lesson_count() && c.notes[0] == 0 {
+		tip = p.in_french ?"Silence": "Rest"
+		if p.mode == .Idle { tip = p.in_french ?"Jouez l’accord suivant": "Play the next change" }
+	} else if p.lesson >= jazz.lesson_count() && p.mode == .Idle &&
+	library.melody_source(p.lesson - jazz.lesson_count()) != .Written {
+		tip = i18n.tr("Drop a MIDI file to add a melody.")
+	} else if p.lesson >= jazz.lesson_count() && p.hand == .Right {
+		tip = ""
+	}
+
+	column := (w - 240) * 3 / 5
+	width  := column - 60
+	label(40, 81, 21, 0x1d1d1f, fit_label(caption, width, 21))
+	if font.text_width(&surface.fonts, surface.face, 16, tip) <= f32(width) {
+		label(40, 113, 16, 0x636366, tip)
+	} else {
+		split := len(fit_label(tip, width, 16)) - len("…")
+
+		for split > 0 && tip[split] != 32 { split -= 1 }
+
+		if split > 0 {
+			label(40, 113, 16, 0x636366, tip[:split])
+			label(40, 133, 16, 0x636366, fit_label(tip[split + 1:], width, 16))
+		} else {
+			label(40, 113, 16, 0x636366, fit_label(tip, width, 16))
+		}
+	}
+
+	notes := ""
+	if p.matched { notes = i18n.tr("Correct! Release to continue.") }
+	else if p.hand == .Left {
+		for n in c.notes {
+			if n != 0 { notes = fmt.temp("{}{}    ", notes, score_pitch_name(n, p.step)) }
+		}
+	} else {
+		for note in melody(p.step) {
+			if note == 0 do break
+			name := score_pitch_name(note, p.step)
+			notes = notes == "" ?name: fmt.temp("{}  ·  {}", notes, name)
+		}
+	}
+	space := w - 228 - column
+	size  := font.text_width(&surface.fonts, surface.face, 19, notes) > f32(space) ?16: 19
+	label(column, 83, size, p.matched ?0x0066cc: 0x1d1d1f, fit_label(notes, space, size))
+	if p.hand != .Left && !p.matched && melody(p.step)[0] != 0 {
+		hint := p.in_french ?"Une note à la fois": "One note at a time"
+		if p.hand == .Both && c.notes[0] != 0 { hint = p.in_french ?"Gardez l’accord enfoncé": "Hold the chord down" }
+		label(column, 113, 16, 0x636366, hint)
+	}
+}

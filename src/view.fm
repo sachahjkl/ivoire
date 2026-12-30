@@ -19,6 +19,10 @@ muted :: 0xd1bfa4
 wine :: 0x822f35
 
 button :: proc(x, y, w: int, text: string, a: Action, v: int = 0, on: bool = false) {
+	#if MAC_PIANO {
+		mac_button(x, y, w, text, a, v, on)
+		return
+	}
 	material: Cap_Material = switch a {
 	case .Menu, .Export, .Licence: .Brass
 	case .Tempo, .Shift, .Octave, .Back, .Close, .Output, .Listen, .Keyboard, .Language: .Ivory
@@ -371,9 +375,14 @@ overlay :: proc(w, h: int) {
 		width = BOOK_WIDTH
 	}
 	left := (w - width) / 2
-	shadow(left - 5, y, width + 10, height + 10, 10, 14, 0x000000cc)
-	shade(left - 4, y - 4, width + 8, height + 8, 10, 0xecd29aff, 0x74512aff)
-	paper_sheet(left, y, width, height, 7)
+	#if MAC_PIANO {
+		shadow(left, y, width, height, 12, 16, 0x00000044)
+		rect(left, y, width, height, 12, 0xf5f5f7)
+	} else {
+		shadow(left - 5, y, width + 10, height + 10, 10, 14, 0x000000cc)
+		shade(left - 4, y - 4, width + 8, height + 8, 10, 0xecd29aff, 0x74512aff)
+		paper_sheet(left, y, width, height, 7)
+	}
 	if panel.pianos { paint_pianos(left, y, height); return }
 	if p.menu && paint_review(x, y, height) do return
 	button(x + 594, y + 17, 88, i18n.tr("Close"), .Close)
@@ -390,11 +399,17 @@ frame :: proc(width, height: int) {
 	hit_count = 0
 	pointer_x, pointer_y := hover_x, hover_y
 	if p.piano_cursor != nil { hover_x, hover_y = -1, -1 }
-	cabinet(w, h)
-	header(w)
 	c := target()
-	if !p.free { workshop(w, c) }
-	toolbar(w)
+	#if MAC_PIANO {
+		rect(0, 0, w, h, 0, 0xf5f5f7)
+		if !p.free { mac_workshop(w, c) }
+		mac_instrument(w)
+	} else {
+		cabinet(w, h)
+		header(w)
+		if !p.free { workshop(w, c) }
+		toolbar(w)
+	}
 	paint_keys(c)
 	status := ""
 	if !headless && p.screen == .Piano && access != .Licensed { status = licence_status() }
@@ -405,6 +420,17 @@ frame :: proc(width, height: int) {
 		status = fmt.temp("{}    {} min {} s", p.mode == .Record ?i18n.tr("Recording"): i18n.tr("Playback"), seconds / 60, seconds % 60)
 	}
 	if !headless && at - p.boot > 2000 && !audio.available() { status = i18n.tr("Audio output unavailable") }
+	#if MAC_PIANO { mac_footer(w, h, status) }
+	else { piano_footer(w, h, status) }
+	hover_x, hover_y = pointer_x, pointer_y
+	if p.menu || p.ports { overlay(w, h) }
+	if cursor, open := p.piano_cursor.?; open {
+		#if MAC_PIANO { mac_piano_selector(cursor) }
+		else { paint_piano_selector(cursor) }
+	}
+}
+
+piano_footer :: proc(w, h: int, status: string) {
 	footer := h - 45
 	button(12, footer, 90, p.azerty ?"AZERTY": "QWERTY", .Keyboard)
 	button(104, footer, 94, p.in_french ?"Français": "English", .Language)
@@ -431,7 +457,4 @@ frame :: proc(width, height: int) {
 	if licence_x - 30 - hint_width > status_x + status_width {
 		label(licence_x - 16 - hint_width, footer + 7, 13, muted, stop_hint)
 	}
-	hover_x, hover_y = pointer_x, pointer_y
-	if p.menu || p.ports { overlay(w, h) }
-	if cursor, open := p.piano_cursor.?; open { paint_piano_selector(cursor) }
 }

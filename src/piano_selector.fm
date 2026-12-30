@@ -13,7 +13,7 @@ other_voices :: [2]Voice {{1, "Rhodes"}, {2, "Organ"}}
 piano_choices: []int
 piano_choice_storage: [len(pianos)]int
 
-REGISTER_X :: 47
+REGISTER_X :: MAC_PIANO ?20: 47
 REGISTER_WIDTH :: 228
 PIANO_KEY_WIDTH :: 118
 PIANO_KEY_HEIGHT :: 34

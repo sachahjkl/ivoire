@@ -1,5 +1,6 @@
 #module main
 
+#import "base:target"
 #import "std:strings"
 #import "trame:licence"
 #import "trame:platform"
@@ -18,11 +19,22 @@ licence_controls :: proc(s: ^Settings, em: f32) {
 	}
 	if prefs_page.licence_registered(l) {
 		receipt := l.status.licence
-		ui.licence_card("licence_card", {
-				product = l.options.name, edition = licence.edition_title(product.LICENCE, receipt.edition),
-				name = receipt.name, email = receipt.email, date = receipt.date, order = receipt.order,
-				logo = l.options.logo, back_line = "IVOIRE · FROMENT SOFTWARE",
-			})
+		#if target.OS == .Darwin {
+			ui.next({width = ui.fill(), height = ui.children_sum()})
+			if ui.column(id = "###licence_receipt") {
+				for value in [licence.edition_title(product.LICENCE, receipt.edition), receipt.name, receipt.email, receipt.date, receipt.order] {
+					if value == "" do continue
+					ui.next({width = ui.fill(), text_pad = 0})
+					ui.paragraph(value)
+				}
+			}
+		} else {
+			ui.licence_card("licence_card", {
+					product = l.options.name, edition = licence.edition_title(product.LICENCE, receipt.edition),
+					name = receipt.name, email = receipt.email, date = receipt.date, order = receipt.order,
+					logo = l.options.logo, back_line = "IVOIRE · FROMENT SOFTWARE",
+				})
+		}
 	} else {
 		if l.status.stored {
 			if ui.tags("bad") { ui.paragraph(licence.error_text(l.status.err)) }
@@ -140,7 +152,7 @@ licence_desk :: proc(s: ^Settings) {
 	gutter := max(1.6 * em, (width - 52 * em) / 2)
 	ui.next({width = ui.fill(), height = ui.fill()})
 	if ui.column(id = "###licence_desk") {
-		ui.parent_box().custom = licence_wood
+		#if target.OS != .Darwin { ui.parent_box().custom = licence_wood }
 		ui.next({width = ui.fill(), height = ui.fill()})
 		if ui.scroll_y("###licence_scroll") {
 			ui.space(max(1.7, (s.state.window_size.y / em - 31) * 0.4))
@@ -149,20 +161,24 @@ licence_desk :: proc(s: ^Settings) {
 				ui.spacer(ui.px(gutter))
 				ui.next({width = ui.fill(), height = ui.children_sum()})
 				if ui.row(id = "###licence_paper") {
-					paper_color := ui.frame_new(draw.Color)
-					paper_color^ = ui.color("card background")
-					ui.parent_box().custom      = licence_paper
-					ui.parent_box().custom_user = paper_color
-					ui.space(2.4)
+					#if target.OS != .Darwin {
+						paper_color := ui.frame_new(draw.Color)
+						paper_color^ = ui.color("card background")
+						ui.parent_box().custom      = licence_paper
+						ui.parent_box().custom_user = paper_color
+						ui.space(2.4)
+					}
 					ui.next({width = ui.fill(), height = ui.children_sum()})
 					if ui.column(id = "###licence_body") {
-						ui.space(1.7)
-						ui.next({width = ui.fill(), height = ui.px(3.2 * em), font = serif,
-								font_size = em * 2.2, text_align = .Center})
-						ui.label(i18n.tr("Ivoire License"))
-						ui.next({width = ui.fill(), height = ui.px(em * 1.1)})
-						ui.custom("###licence_ornament", licence_ornament, nil)
-						ui.space(0.7)
+						#if target.OS != .Darwin {
+							ui.space(1.7)
+							ui.next({width = ui.fill(), height = ui.px(3.2 * em), font = serif,
+									font_size = em * 2.2, text_align = .Center})
+							ui.label(i18n.tr("Ivoire License"))
+							ui.next({width = ui.fill(), height = ui.px(em * 1.1)})
+							ui.custom("###licence_ornament", licence_ornament, nil)
+							ui.space(0.7)
+						}
 						if !s.licence.status.registered && access != .Loading {
 							ui.next({width = ui.fill(), text_pad = 0})
 							ui.paragraph(licence_status())
@@ -171,7 +187,7 @@ licence_desk :: proc(s: ^Settings) {
 						licence_controls(s, em)
 						ui.space(1.8)
 					}
-					ui.space(2.4)
+					#if target.OS != .Darwin { ui.space(2.4) }
 				}
 				ui.spacer(ui.px(gutter))
 			}

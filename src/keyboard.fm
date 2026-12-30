@@ -72,7 +72,10 @@ score_pitch_name :: proc(note, step: int) -> string {
 white_notes :: [5, 7, 9, 11, 12, 14, 16]
 KeyRect :: struct { x, y, w, h, pitch: int }
 
-key_top :: proc() -> int { return p.free ?195: 395 }
+key_top :: proc() -> int {
+	#if MAC_PIANO { return p.free ?90: 385 }
+	else { return p.free ?195: 395 }
+}
 
 key_height :: proc() -> int { return screen_h - key_top() - 55 }
 
@@ -226,5 +229,8 @@ paint_keys :: proc(current: jazz.Chord) {
 		}
 	}
 
-	key_bed(top, screen_w, key_height())
+	#if MAC_PIANO {
+		rect(20, top - 13, screen_w - 40, 10, 0, 0x29292c)
+		shadow(20, top - 3, screen_w - 40, 3, 0, 4, 0x00000044)
+	} else { key_bed(top, screen_w, key_height()) }
 }

@@ -25,6 +25,7 @@ Dial_Drag :: struct {
 	action: Action,
 	x, y:   int,
 	value:  f32,
+	track:  Hit,
 }
 dial_drag: Maybe(Dial_Drag)
 dial_scroll_remainder: [2]f32
@@ -191,6 +192,12 @@ pointer :: proc(x, y: int, down: bool) {
 	if p.menu && book_pointer(x, y, pressed, down) do return
 	if drag, active := dial_drag.?; active {
 		if x != -1 || y != -1 {
+			#if MAC_PIANO {
+				if drag.track.w > 0 {
+					mac_track_value(drag.track, x)
+					return
+				}
+			}
 			distance     := x - drag.x + drag.y - y
 			rate         := drag.action == .Volume ?f32(100.0 / 130.0): 1
 			drag.value, _ = dial_apply(drag.action, drag.value + f32(distance) * rate)
@@ -205,7 +212,14 @@ pointer :: proc(x, y: int, down: bool) {
 			if inside(h.x, h.y, h.w, h.h) {
 				if dial_hit(h) {
 					if !dial_blocked() {
-						dial_drag = Dial_Drag {h.action, x, y, f32(dial_value(h.action))}
+						drag := Dial_Drag {action = h.action, .x, .y, value = f32(dial_value(h.action))}
+						#if MAC_PIANO {
+							if y >= h.y + 26 {
+								drag.track = h
+								mac_track_value(h, x)
+							}
+						}
+						dial_drag = drag
 					}
 				} else {
 					activate(h.action, h.value)

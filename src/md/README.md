@@ -44,8 +44,11 @@ Use pressure and a taper to distinguish the mark from the straight rules on the 
 Group the workshop transports like adjacent keys on a tape deck. A recessed key and lit lens
 identify the running transport. Keep the stop mark on that key so stopping needs no second target.
 Computer keys and pointer gestures can hold the same pitch. Release it only after the last source lets go.
-On macOS, keep the native title bar above the walnut header. AppKit positions its buttons in points.
-Scaling the keyboard must never move Free Play under those buttons. Let the recording controls use the right edge.
+On macOS, AppKit owns a single toolbar. Keep it outside the scaled playing surface.
+The instrument retains its keys and score. Use a neutral background and blue selections for the controls.
+Keep practice controls next to the keyboard. Leave language and key mapping in Settings.
+Use the same hit regions for scrolling, dragging, and playing in both layouts.
+On the Mac sliders, a press on the track sets an absolute value. Dragging the number makes fine adjustments.
 Keep the macOS window outside the title bar preference binding. Applying a saved value after startup can put the buttons back over the piano.
 On Linux and Windows, the center of the integrated header moves the window. Instrument controls must never begin a window drag.
 Use the same layout for pointer coordinates and window controls at every scale.
@@ -309,5 +312,8 @@ change of harmony. Keep written attacks and the practice click on the grid.
 ## File Index
 
 - [Native build](features/build-darwin.md) — Package the piano and its sample bank together.
+- [Score](features/mac-score.md) — Keep notation and practice actions together.
+- [Native toolbar](features/native-toolbar.md) — Route AppKit actions to the piano.
+- [Settings](features/mac-settings.md) — Keep preferences and licence controls outside the instrument.
 - [Audio output](features/audio-darwin.md) — Feed the shared synthesizer into Apple audio devices.
 - [MIDI](features/midi-darwin.md) — Connect instruments through CoreMIDI.

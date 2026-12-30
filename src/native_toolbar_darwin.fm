@@ -1,0 +1,68 @@
+#module main
+
+#import "trame:platform"
+#import "takefile"
+
+@(default_calling_convention = "c", private)
+#foreign _ {
+	ivoire_toolbar_open :: proc(window: rawptr) -> rawptr ---
+	ivoire_toolbar_close :: proc(toolbar: rawptr) ---
+	ivoire_toolbar_update :: proc(toolbar: rawptr, enabled, selected, french: u32) ---
+	ivoire_toolbar_next :: proc(toolbar: rawptr, enabled: u32) -> u32 ---
+}
+
+// Each bit identifies a request, including the direction of a transport change.
+Native_Command :: enum u32 {
+	Free        = 1,
+	Guide       = 2,
+	Record      = 4,
+	Replay      = 8,
+	Ports       = 16,
+	Settings    = 32,
+	Stop_Record = 64,
+	Stop_Replay = 128,
+}
+
+open_native_toolbar :: proc(window: ^platform.Window) -> rawptr {
+	return ivoire_toolbar_open(rawptr(platform.native_surface_handles(window).hwnd))
+}
+
+native_enabled :: proc() -> u32 {
+	if !settings.ready || play_blocked() || dial_blocked() do return 0
+	mask := u32(Native_Command.Ports) | u32(Native_Command.Settings)
+	mask |= p.free ?u32(Native_Command.Guide): u32(Native_Command.Free)
+	if p.mode == .Record {
+		mask |= u32(Native_Command.Stop_Record)
+	} else if !p.exporting || !takefile.busy() {
+		mask |= u32(Native_Command.Record)
+	}
+	if p.mode == .Replay {
+		mask |= u32(Native_Command.Stop_Replay)
+	} else if p.length > 0 {
+		mask |= u32(Native_Command.Replay)
+	}
+	return mask
+}
+
+update_native_toolbar :: proc(toolbar: rawptr) {
+	selected := p.free ?u32(Native_Command.Free): u32(Native_Command.Guide)
+	if p.mode == .Record { selected |= u32(Native_Command.Record) }
+	if p.mode == .Replay { selected |= u32(Native_Command.Replay) }
+	ivoire_toolbar_update(toolbar, native_enabled(), selected, p.in_french ?1: 0)
+}
+
+dispatch_native_toolbar :: proc(toolbar: rawptr) -> (changed: bool) {
+	for {
+		command := ivoire_toolbar_next(toolbar, native_enabled())
+		if command == 0 do return changed
+		switch Native_Command(command) {
+		case .Free: activate(.Free, 0)
+		case .Guide: activate(.Guide, 0)
+		case .Record, .Stop_Record: activate(.Record, 0)
+		case .Replay, .Stop_Replay: activate(.Replay, 0)
+		case .Ports: activate(.Ports, 0)
+		case .Settings: activate(.Settings, 0)
+		}
+		changed = true
+	}
+}

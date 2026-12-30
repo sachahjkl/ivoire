@@ -1,6 +1,5 @@
 #module main
 
-build_target :: #import "base:target"
 #import "std:collections"
 #import "trame:draw"
 #import "trame:platform"
@@ -8,8 +7,8 @@ build_target :: #import "base:target"
 HEADER_CONTROL_Y :: 15
 HEADER_CONTROL_HEIGHT :: 34
 HEADER_PORTS_RIGHT :: 370
-INTEGRATED_TITLE :: build_target.OS != .Darwin
-HEADER_RECORD_INSET :: INTEGRATED_TITLE ?370: 279
+INTEGRATED_TITLE :: !MAC_PIANO
+HEADER_RECORD_INSET :: 370
 TITLE_BUTTON_WIDTH :: 32
 TITLE_BUTTON_INSET :: 14
 

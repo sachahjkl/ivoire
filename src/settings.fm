@@ -1,5 +1,6 @@
 #module main
 
+#import "base:target"
 #import "std:collections"
 fmt :: #import "std:format"
 #import "std:memory"
@@ -80,6 +81,9 @@ settings_read :: proc(_: rawptr) {
 	s.files   = prefs_page.program_files(support.PROGRAM, memory = headless)
 	defaults := prefs_page.STANDARD_DEFAULTS
 	defaults.app_name, defaults.theme = "Ivoire", "Champagne"
+	#if target.OS == .Darwin {
+		defaults.theme, defaults.mode = "Silver", "light"
+	}
 	defaults.system_title = !INTEGRATED_TITLE
 	defaults.values       = {{prefs_page.LANGUAGE_PREF, "en"}}
 	updates_defaults(&defaults)
@@ -212,14 +216,16 @@ settings_loaded :: proc(_: rawptr, _: u64) {
 
 settings_init :: proc(window: ^platform.Window) {
 	settings.window = window
-	ui.set_app_look(&settings.theme, ui.App_Look {
-			form = {knob = .Keys, shape = ui.Theme_Shape {.Control = 0.21, .Row = 0.22, .Card = 0.38, .Dialog = 0.5,
-					.Menu = 0.32, .Tooltip = 0.24, .Scroll_Thumb = 2, .Scroll_Arrow = 1}},
-			type    = {.Heading = {1.38, .Bold}, .Note = {0.96, .Regular}},
-			spacing = {.Page = 1.65, .Card = 1, .Row = 0.62, .Group = 1.4, .Item = 0.65},
-			control_height = 2.25, button_inset = 0.95, icon_size = 1.15, slider_track = 0.32,
-			texture = .Wash, texture_strength = 0.22, selection = {.Nav = 0.24}, press_strength = 1.2,
-		})
+	#if target.OS != .Darwin {
+		ui.set_app_look(&settings.theme, ui.App_Look {
+				form = {knob = .Keys, shape = ui.Theme_Shape {.Control = 0.21, .Row = 0.22, .Card = 0.38, .Dialog = 0.5,
+						.Menu = 0.32, .Tooltip = 0.24, .Scroll_Thumb = 2, .Scroll_Arrow = 1}},
+				type    = {.Heading = {1.38, .Bold}, .Note = {0.96, .Regular}},
+				spacing = {.Page = 1.65, .Card = 1, .Row = 0.62, .Group = 1.4, .Item = 0.65},
+				control_height = 2.25, button_inset = 0.95, icon_size = 1.15, slider_track = 0.32,
+				texture = .Wash, texture_strength = 0.22, selection = {.Nav = 0.24}, press_strength = 1.2,
+			})
+	}
 	ui.init(&settings.state, &surface.fonts, &settings.theme)
 	if headless {
 		settings_read(nil)
@@ -282,22 +288,40 @@ settings_boxes :: proc(s: ^Settings) {
 	escape := !ui.file_dialog_shown(&s.state) && (desk ?
 		!s.licence.confirm && ui.key_press(.Escape): prefs_page.escape_leaves(&s.page))
 	leave := escape || ui.key_press(desk ? .L: .Comma, {.Ctrl})
-	ui.next({width = ui.fill(), height = ui.px(ui.font_size() * 3.8)})
-	if ui.title_bar("###settings_title") {
-		ui.parent_box().custom = piano_title
-		ui.space(1)
-		if !play_blocked() {
-			if ui.button("back", i18n.tr("Piano"), lucide.ARROW_LEFT, { icon_font = ui.lucide_icons() }).clicked { leave = true }
-			ui.space(ui.ITEM_GAP)
+	#if target.OS == .Darwin {
+		// AppKit owns the caption. Keep navigation in the content area.
+		ui.next({width = ui.fill(), height = ui.px(ui.font_size() * 3.2)})
+		if ui.row(.Center, id = "###settings_navigation") {
+			ui.space(1)
+			if !play_blocked() {
+				if ui.button("back", i18n.tr("Piano"), lucide.CHEVRON_LEFT, { icon_font = ui.lucide_icons(), face = .Ghost }).clicked { leave = true }
+				ui.space(ui.ITEM_GAP)
+			}
+			ui.label(desk ?i18n.tr("Licence"): i18n.tr("Settings"))
+			if s.write_failed {
+				ui.spacer(ui.fill())
+				if ui.tags("bad") { ui.label(i18n.tr("The preferences cannot be written")) }
+				ui.space(1)
+			}
 		}
-		ui.spacer(ui.fill())
-		if s.write_failed {
-			if ui.tags("bad") { ui.label(i18n.tr("The preferences cannot be written")) }
-		}
-		if s.window == nil ?INTEGRATED_TITLE: platform.is_integrated_title(s.window) {
-			ui.next({width = ui.children_sum(), height = ui.pct(0.58), bg = ui.color("card background")})
-			if ui.row(.Center, { .Draw_Background }, "###caption_plate") { ui.window_buttons() }
-			ui.space(0.9)
+	} else {
+		ui.next({width = ui.fill(), height = ui.px(ui.font_size() * 3.8)})
+		if ui.title_bar("###settings_title") {
+			ui.parent_box().custom = piano_title
+			ui.space(1)
+			if !play_blocked() {
+				if ui.button("back", i18n.tr("Piano"), lucide.ARROW_LEFT, { icon_font = ui.lucide_icons() }).clicked { leave = true }
+				ui.space(ui.ITEM_GAP)
+			}
+			ui.spacer(ui.fill())
+			if s.write_failed {
+				if ui.tags("bad") { ui.label(i18n.tr("The preferences cannot be written")) }
+			}
+			if s.window == nil ?INTEGRATED_TITLE: platform.is_integrated_title(s.window) {
+				ui.next({width = ui.children_sum(), height = ui.pct(0.58), bg = ui.color("card background")})
+				if ui.row(.Center, { .Draw_Background }, "###caption_plate") { ui.window_buttons() }
+				ui.space(0.9)
+			}
 		}
 	}
 	if leave && !play_blocked() && !ui.file_dialog_shown(&s.state) {
@@ -315,6 +339,13 @@ settings_boxes :: proc(s: ^Settings) {
 		task = piano_settings_task, page_lead = piano_settings_lead,
 		themes = collections.to_slice(&s.themes.all), themes_light = s.shown.light, themes_file = &s.themes,
 		icon_font = ui.lucide_icons(), search_icon = lucide.SEARCH, reset_icon = lucide.ROTATE_CCW,
+	}
+	#if target.OS == .Darwin {
+		pages := SETTINGS_PAGES
+		pages[0], pages[1] = pages[1], pages[0]
+		pages[0].names     = {prefs_page.LANGUAGE_PREF, AZERTY_PREF, VOLUME_PREF, prefs_page.FILE_DIALOG_PREF}
+		pages[1].names     = {INSTRUMENT_PREF, NOTE_NAMES_PREF}
+		o.pages = pages[:]
 	}
 	updates_options(&o)
 	ui.next({width = ui.fill(), height = ui.fill()})
@@ -415,6 +446,16 @@ test_settings :: proc() -> bool {
 	activate(.Settings, 0)
 	layout := layout_for(MINIMUM_SIZE)
 	render_piano(MINIMUM_SIZE, layout, false)
+	#if target.OS == .Darwin {
+		for name in [prefs_page.LANGUAGE_PREF, AZERTY_PREF, VOLUME_PREF] {
+			if ui.box_find(&s.state, fmt.temp("set_{}", name)) == nil do return false
+		}
+
+		config.set_bool(&s.prefs, AZERTY_PREF, true)
+		if !p.azerty do return false
+		config.set_bool(&s.prefs, AZERTY_PREF, false)
+		if p.azerty do return false
+	}
 
 	for label, instrument in INSTRUMENTS {
 		err := config.set_string(&s.prefs, INSTRUMENT_PREF, label)
@@ -446,7 +487,12 @@ test_settings :: proc() -> bool {
 	s.licence.status = {registered = true, licence = {name = "Test", edition = product.SUPPORTER}}
 	render_piano(MINIMUM_SIZE, layout, false)
 	s.licence.status = {}
-	if !ui.licence_card_look(&s.state, "licence_card").found do return false
+	#if target.OS == .Darwin {
+		if ui.box_find(&s.state, "licence_receipt") == nil do return false
+		if ui.licence_card_look(&s.state, "licence_card").found do return false
+	} else {
+		if !ui.licence_card_look(&s.state, "licence_card").found do return false
+	}
 	s.events = {{kind = .Key_Press, key = .Escape}}
 	render_piano(MINIMUM_SIZE, layout, false)
 	s.events = nil
