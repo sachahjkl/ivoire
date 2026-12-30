@@ -82,6 +82,19 @@ run_site :: proc(args: []string) -> cli.Exit {
 	}
 	source, out := args[1], args[2]
 	if !site.copy_site(source, out) do return .Failed
+	index         := fmt.temp("{}/index.html", out)
+	template, err := os.read_entire_file(index, context.temp_allocator)
+	if err != .None do return .Failed
+	home := site.with_version(string(template), product.VERSION, "{{IVOIRE_VERSION}}")
+
+	for archive in ["ivoire-linux-x86_64.tar.gz", "ivoire-windows-x86_64.zip"] {
+		if !strings.contains(home, fmt.temp("/releases/download/v{}/{}", product.VERSION, archive)) {
+			_ = os.write_standard_error(fmt.temp("site: missing download for {} version {}\n", archive, product.VERSION))
+			return .Failed
+		}
+	}
+
+	if !site.write_text(index, home) do return .Failed
 	shop     := SHOP
 	licence  := product.LICENCE
 	shop.name = licence.title
