@@ -1,5 +1,6 @@
 #module main
 
+build_target :: #import "base:target"
 fmt :: #import "std:format"
 #import "std:math"
 #import "std:memory"
@@ -361,7 +362,7 @@ run :: proc(options: Options) -> bool {
 	window: ^platform.Window
 	defer if window != nil { platform.destroy_window(window) }
 	if headless {
-		ok = render.init_offscreen(&surface.renderer, WINDOW_SIZE, software = true)
+		ok = render.init_offscreen(&surface.renderer, WINDOW_SIZE, software = build_target.OS != .Darwin)
 	} else {
 		platform.set_app_id("ivoire")
 		window = platform.open_window("Ivoire", WINDOW_SIZE, integrated_title = true)
