@@ -44,8 +44,10 @@ Use pressure and a taper to distinguish the mark from the straight rules on the 
 Group the workshop transports like adjacent keys on a tape deck. A recessed key and lit lens
 identify the running transport. Keep the stop mark on that key so stopping needs no second target.
 Computer keys and pointer gestures can hold the same pitch. Release it only after the last source lets go.
-The walnut header is the window title bar. The center moves the window; instrument controls must
-never begin a window drag. Use the same layout for pointer coordinates and window controls at every scale.
+On macOS, keep the native title bar above the walnut header. AppKit positions its buttons in points.
+Scaling the keyboard must never move Free Play under those buttons. Let the recording controls use the right edge.
+On Linux and Windows, the center of the integrated header moves the window. Instrument controls must never begin a window drag.
+Use the same layout for pointer coordinates and window controls at every scale.
 Space and the sustain switch operate the same latch. Ignore repeats and releases. Keep pedal resonance
 visible after key release, separate from held notes so it cannot change the workshop's verdict.
 Record timed note events after sustain, so playback needs no physical pedal.

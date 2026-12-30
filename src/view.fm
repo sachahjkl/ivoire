@@ -62,10 +62,10 @@ header_switch :: proc(x, w: int, text: string, action: Action, on: bool = false,
 }
 
 header :: proc(w: int) {
-	center := min(w / 2, w - 494)
+	center := min(w / 2, w - HEADER_RECORD_INSET - 124)
 	if center > 520 {
 		shade(393, 32, center - 494, 1, 0, 0x95602d22, 0xe8c683cc, true)
-		shade(center + 101, 32, w - center - 516, 1, 0, 0xe8c683cc, 0x95602d22, true)
+		shade(center + 101, 32, w - center - HEADER_RECORD_INSET - 146, 1, 0, 0xe8c683cc, 0x95602d22, true)
 	}
 	draw.image(&surface.drawing, wordmark, box(center - 88, 12, 176, 40))
 	header_plate(19, HEADER_PORTS_RIGHT - 19)

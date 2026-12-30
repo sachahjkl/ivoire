@@ -1,5 +1,6 @@
 #module main
 
+build_target :: #import "base:target"
 #import "std:collections"
 #import "trame:draw"
 #import "trame:platform"
@@ -7,7 +8,8 @@
 HEADER_CONTROL_Y :: 15
 HEADER_CONTROL_HEIGHT :: 34
 HEADER_PORTS_RIGHT :: 370
-HEADER_RECORD_INSET :: 370
+INTEGRATED_TITLE :: build_target.OS != .Darwin
+HEADER_RECORD_INSET :: INTEGRATED_TITLE ?370: 279
 TITLE_BUTTON_WIDTH :: 32
 TITLE_BUTTON_INSET :: 14
 
@@ -26,6 +28,7 @@ title_button_at :: proc(w: int, pos: [2]f32) -> Maybe(platform.Caption_Button) {
 }
 
 set_title_regions :: proc(window: ^platform.Window, layout: Layout) {
+	if !platform.is_integrated_title(window) do return
 	regions: platform.Chrome_Regions
 	defer platform.chrome_regions_destroy(&regions)
 	if p.piano_cursor != nil {

@@ -90,7 +90,7 @@ render_piano :: proc(pixels: [2]int, layout: Layout, vsync: bool,
 		draw.damage_memory_reset(&settings.state.damage)
 		draw.push_scale(&surface.drawing, {}, layout.scale)
 		frame(layout.size.x, layout.size.y)
-		if settings.window == nil || platform.is_integrated_title(settings.window) {
+		if settings.window == nil ?INTEGRATED_TITLE: platform.is_integrated_title(settings.window) {
 			paint_title_buttons(layout.size.x, maximized, title_pressed)
 		}
 		draw.pop_xform(&surface.drawing)
@@ -365,10 +365,16 @@ run :: proc(options: Options) -> bool {
 		ok = render.init_offscreen(&surface.renderer, WINDOW_SIZE, software = build_target.OS != .Darwin)
 	} else {
 		platform.set_app_id("ivoire")
-		window = platform.open_window("Ivoire", WINDOW_SIZE, integrated_title = true)
+		window = platform.open_window("Ivoire", WINDOW_SIZE, integrated_title = INTEGRATED_TITLE)
 		if window == nil {
 			_ = os.write_standard_error("Ivoire: cannot open the window.\n")
 			return false
+		}
+		#if build_target.OS == .Darwin {
+			if platform.is_integrated_title(window) {
+				_ = os.write_standard_error("Ivoire: the piano requires a separate macOS title bar.\n")
+				return false
+			}
 		}
 		ok = render.init_window(&surface.renderer, window, window.size)
 	}
