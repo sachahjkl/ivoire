@@ -1,8 +1,20 @@
 #module audio_tests
 
 #import "std:math"
+#import "std:os"
+#import "std:strings"
 #import "std:testing"
 #import "../synth"
+
+@(test)
+test_supplied_steinway :: proc(t: ^testing.T) {
+	executable, _ := os.executable_path(context.temp_allocator)
+	if os.get_env("IVOIRE_STEINWAY", context.temp_allocator) == "" &&
+	   !strings.contains(executable, ".app/Contents/MacOS/") do return
+	synth.open_piano()
+	testing.expect(t, synth.instrument_available(synth.STEINWAY), "The supplied Steinway bank must load.")
+	testing.expect(t, !synth.instrument_removable(synth.STEINWAY), "Keep the supplied bank outside user data.")
+}
 
 @(test)
 test_acoustic_registers :: proc(t: ^testing.T) {

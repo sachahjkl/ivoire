@@ -80,6 +80,9 @@ port_panel :: proc(x, y: int) {
 	#if target.OS == .Linux {
 		midi_status = ready ?i18n.tr("ALSA ports ready. Use aconnect to connect your keyboard to Ivoire.")
 		: i18n.tr("ALSA ports unavailable. Check access to the MIDI sequencer.")
+	} else #if target.OS == .Darwin {
+		midi_status = ready ?i18n.tr("CoreMIDI ports ready. Select Ivoire in your MIDI app.")
+		: i18n.tr("CoreMIDI ports unavailable.")
 	} else {
 		midi_status = i18n.tr("Ivoire does not support MIDI devices on this system.")
 	}

@@ -173,7 +173,9 @@ The Steinway B, Knight upright and Kawai grand use recordings from the [Versilia
 The Yamaha C5 uses [Accurate Salamander 6.3](https://www.ir.isas.jaxa.jp/~cyamauch/AccurateSalamander/), based on Alexander Holm’s recordings.
 See the [CC BY 3.0 license and edits](src/assets/Salamander-LICENSE.txt).
 Play lower on a key or increase MIDI velocity for a harder attack.
-Keep `ivoire-steinway.ivp` beside the executable.
+On Linux and Windows, keep `ivoire-steinway.ivp` beside the executable.
+On Apple Silicon, the development app includes the bank in `Contents/Resources`.
+Run `ivoire --version` to check the version without opening the piano.
 Ivoire keeps the FLAC attacks in memory and decodes the rest during playback.
 To rebuild the banks, set `IVOIRE_BANK` and `IVOIRE_VCSL` to the original IVP1 and IVP2 files.
 Run `./build.sh banks` in the Nix development shell with FLAC 1.5.0.

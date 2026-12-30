@@ -1,0 +1,119 @@
+#include <assert.h>
+#include <stdint.h>
+#include <string.h>
+
+// Model callbacks during stop as well as returns during normal playback.
+enum { kAudioFormatLinearPCM = 1, kAudioFormatFlagIsFloat = 2, kAudioFormatFlagIsPacked = 4,
+       DISPATCH_TIME_NOW = 0, NSEC_PER_MSEC = 1000000 };
+typedef struct {
+    double mSampleRate;
+    unsigned mFormatID, mFormatFlags, mBytesPerPacket, mFramesPerPacket;
+    unsigned mBytesPerFrame, mChannelsPerFrame, mBitsPerChannel;
+} AudioStreamBasicDescription;
+typedef struct {
+    void *mUserData;
+    unsigned mAudioDataByteSize;
+    float mAudioData[480];
+    int queued;
+} Buffer, *AudioQueueBufferRef;
+typedef struct Queue *AudioQueueRef;
+typedef void (*Callback)(void *, AudioQueueRef, AudioQueueBufferRef);
+static struct Queue {
+    Callback callback;
+    void *context;
+    Buffer buffers[3];
+    int allocated, started;
+} queue;
+
+typedef int *dispatch_semaphore_t;
+static int signals;
+static int *dispatch_semaphore_create(int count) { signals = count; return &signals; }
+static void dispatch_release(int *s) { assert(s == &signals); }
+static void dispatch_semaphore_signal(int *s) { ++*s; }
+static int dispatch_time(int now, int delta) { return now + delta; }
+static int dispatch_semaphore_wait(int *s, int timeout)
+{
+    assert(timeout >= 0);
+    if (!*s) return 1;
+    --*s;
+    return 0;
+}
+
+static int AudioQueueNewOutput(AudioStreamBasicDescription *f, Callback callback, void *context,
+                               void *loop, void *mode, int flags, AudioQueueRef *q)
+{
+    assert(!loop && !mode && !flags);
+    assert(f->mSampleRate == 48000 && f->mChannelsPerFrame == 2 && f->mBytesPerFrame == 8);
+    assert(f->mFormatFlags == (kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked));
+    queue = (struct Queue){ .callback = callback, .context = context };
+    *q = &queue;
+    return 0;
+}
+
+static int AudioQueueAllocateBuffer(AudioQueueRef q, unsigned bytes, AudioQueueBufferRef *buffer)
+{
+    assert(bytes == sizeof q->buffers[0].mAudioData && q->allocated < 3);
+    *buffer = &q->buffers[q->allocated++];
+    return 0;
+}
+
+static int AudioQueueEnqueueBuffer(AudioQueueRef q, Buffer *b, int count, void *packets)
+{
+    assert(q == &queue && !count && !packets && !b->queued);
+    assert(b->mAudioDataByteSize == sizeof b->mAudioData);
+    b->queued = 1;
+    return 0;
+}
+
+static int AudioQueueStart(AudioQueueRef q, void *time)
+{
+    assert(!time && !q->started);
+    for (int i = 0; i < 3; ++i) assert(q->buffers[i].queued);
+    q->started = 1;
+    return 0;
+}
+
+static void complete(AudioQueueRef q, int index)
+{
+    Buffer *b = &q->buffers[index];
+    assert(b->queued);
+    b->queued = 0;
+    q->callback(q->context, q, b);
+}
+
+static int AudioQueueStop(AudioQueueRef q, int immediate)
+{
+    assert(immediate);
+    for (int i = 0; i < 3; ++i)
+        if (q->buffers[i].queued) complete(q, i);
+    q->started = 0;
+    return 0;
+}
+
+static void AudioQueueDispose(AudioQueueRef q, int immediate) { AudioQueueStop(q, immediate); }
+
+#define IVOIRE_QUEUE_TEST
+#include "../native/output_darwin.c"
+
+int main(void)
+{
+    float samples[480] = {0.25f, -0.5f};
+    Output *output = ivoire_output_open(48000, 240);
+    assert(output);
+    for (int run = 0; run < 2; ++run) {
+        for (int i = 0; i < 3; ++i) {
+            assert(!queue.started && ivoire_output_wait(output));
+            assert(ivoire_output_write(output, samples));
+            assert(ivoire_output_padding(output) == (unsigned)(i + 1) * 240);
+        }
+        assert(queue.started && !ivoire_output_wait(output));
+        complete(&queue, 1);
+        assert(ivoire_output_padding(output) == 480 && ivoire_output_wait(output));
+        samples[479] += 0.125f;
+        assert(ivoire_output_write(output, samples));
+        assert(!memcmp(queue.buffers[1].mAudioData, samples, sizeof samples));
+        assert(ivoire_output_reset(output));
+        assert(!queue.started && !signals && !ivoire_output_padding(output));
+    }
+    ivoire_output_close(output);
+}

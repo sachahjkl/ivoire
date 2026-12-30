@@ -478,6 +478,12 @@ fr Ports ALSA disponibles. Relie ton clavier à Ivoire avec aconnect.
 en ALSA ports unavailable. Check access to the MIDI sequencer.
 fr Ports ALSA indisponibles. Vérifie l’accès au séquenceur MIDI.
 
+en CoreMIDI ports ready. Select Ivoire in your MIDI app.
+fr Ports CoreMIDI disponibles. Choisis Ivoire dans ton application MIDI.
+
+en CoreMIDI ports unavailable.
+fr Ports CoreMIDI indisponibles.
+
 en Ivoire does not support MIDI devices on this system.
 fr Ivoire ne prend pas en charge les périphériques MIDI sur ce système.
 

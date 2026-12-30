@@ -35,7 +35,12 @@ reset :: proc(inbox: ^Inbox) {
 }
 
 publish :: proc(inbox: ^Inbox, event: Event) {
-	entry := Entry {inbox.generation.load(.Relaxed), event}
+	publish_at(inbox, event, inbox.generation.load(.Relaxed))
+}
+
+// A callback that overlaps a reset must keep its original generation.
+publish_at :: proc(inbox: ^Inbox, event: Event, generation: u64) {
+	entry := Entry {generation, event}
 	if sync.spsc_try_push(&inbox.queue, entry) {
 		inbox.overflowed = false
 	} else if !inbox.overflowed {

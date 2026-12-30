@@ -1,0 +1,103 @@
+#module midi
+
+#import "internal"
+
+@(private)
+system :: #foreign "system:c"
+
+@(private)
+#foreign system {
+	dispatch_get_global_queue :: proc(priority: int, flags: uint) -> rawptr ---
+	dispatch_async_f :: proc(queue, argument: rawptr, work: proc "c" (rawptr)) ---
+	usleep :: proc(microseconds: u32) -> i32 ---
+	CFStringCreateWithCString :: proc(allocator: rawptr, text: cstring, encoding: u32) -> rawptr ---
+	CFRelease :: proc(object: rawptr) ---
+	MIDIClientCreate :: proc(name, notify, refcon: rawptr, client: ^u32) -> i32 ---
+	MIDIClientDispose :: proc(client: u32) -> i32 ---
+	MIDIDestinationCreate :: proc(client: u32, name: rawptr, callback: proc "c" (^internal.Packet_List, uint, rawptr), token: uint, destination: ^u32) -> i32 ---
+	MIDISourceCreate :: proc(client: u32, name: rawptr, source: ^u32) -> i32 ---
+	MIDIReceived :: proc(source: u32, list: ^internal.Packet_List) -> i32 ---
+}
+
+@(private)
+Device :: struct {
+	source: u32,
+}
+
+@(private)
+session: Atomic(uint)
+
+@(private)
+receiving: Atomic(u32)
+
+@(private)
+launch :: proc() {
+	dispatch_async_f(dispatch_get_global_queue(0, 0), nil, worker_entry)
+}
+
+@(private)
+worker_entry :: proc "c" (_: rawptr) {
+	push_context () {
+		worker()
+	}
+}
+
+@(private)
+receive :: proc "c" (list: ^internal.Packet_List, token: uint, _: rawptr) {
+	push_context () {
+		if session.load(.Acquire) != token || !available() do return
+		_, acquired := receiving.compare_exchange(0, 1, .Acq_Rel, .Acquire)
+		if !acquired {
+			internal.reset(&inbox)
+			return
+		}
+		defer receiving.store(0, .Release)
+		generation := inbox.generation.load(.Acquire)
+		if session.load(.Acquire) != token || !available() do return
+		internal.publish_packets(&inbox, list, generation)
+	}
+}
+
+@(private)
+run :: proc() {
+	name := CFStringCreateWithCString(nil, "Ivoire", 0x08000100)
+	if name == nil do return
+	defer CFRelease(name)
+	client, destination: u32
+	if MIDIClientCreate(name, nil, nil, &client) != 0 do return
+	defer _ = MIDIClientDispose(client)
+
+	device: Device
+	token := session.load(.Acquire)
+	if MIDIDestinationCreate(client, name, receive, token, &destination) != 0 do return
+	defer _ = session.add(1, .Acq_Rel)
+	if MIDISourceCreate(client, name, &device.source) != 0 do return
+	last_generation, ready := begin_session()
+	if !ready do return
+	defer internal.reset(&inbox)
+	defer _ = panic_output(&device)
+	pending: Maybe(Command)
+
+	for available() {
+		wait := transmit(&device, &last_generation, &pending)
+		if wait > 0 do _ = usleep(u32(wait) * 1000)
+	}
+}
+
+@(private)
+write_note :: proc(device: ^Device, command: Command) -> bool {
+	packet := internal.message(0x90, command.note, command.velocity)
+	return MIDIReceived(device.source, &packet) == 0
+}
+
+@(private)
+panic_output :: proc(device: ^Device) -> bool {
+	all_sent := true
+
+	for control in ([3]u8 { 120, 64, 123 }) {
+		packet := internal.message(0xb0, control, 0)
+		if MIDIReceived(device.source, &packet) != 0 do all_sent = false
+	}
+
+	return all_sent
+}

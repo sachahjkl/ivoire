@@ -2,9 +2,7 @@
 
 #import "alsa"
 #import "internal"
-#import "std:sync"
 #import "std:sys/linux"
-#import "std:temporal"
 
 @(private)
 libc :: #foreign "system:c"
@@ -17,134 +15,26 @@ libc :: #foreign "system:c"
 }
 
 @(private)
-State :: enum u32 {
-	Idle,
-	Starting,
-	Running,
-	Stopping,
-	Restarting,
-}
-
-@(private)
-Command :: struct {
-	generation:     u64,
-	note, velocity: u8,
-	at: i64,
-}
-
-@(private)
-state: Atomic(State)
-
-@(private)
-initialized: bool
-
-@(private)
-inbox: internal.Inbox
-
-@(private)
-output_generation: Atomic(u64)
-
-@(private)
-output_storage: [internal.QUEUE_SIZE]Command
-
-@(private)
-output: sync.Spsc_Ring(Command)
-
-@(private)
-demo_storage: [internal.QUEUE_SIZE]Command
-
-@(private)
-demo_output: sync.Spsc_Ring(Command)
-
-// The worker owns the ALSA handle and both ports.
-start :: proc() {
-	for {
-		switch state.load(.Acquire) {
-		case .Idle:
-			if !initialized {
-				internal.init(&inbox)
-				output, _      = sync.spsc_make(output_storage)
-				demo_output, _ = sync.spsc_make(demo_storage)
-				initialized    = true
-			}
-			state.store(.Starting, .Release)
-			thread: uint
-			if pthread_create(&thread, nil, worker_entry, nil) != 0 {
-				state.store(.Idle, .Release)
-			}
-			return
-		case .Stopping:
-			_, changed := state.compare_exchange(.Stopping, .Restarting, .Acq_Rel, .Acquire)
-			if changed do return
-		case:
-			return
-		}
+launch :: proc() {
+	thread: uint
+	if pthread_create(&thread, nil, worker_entry, nil) != 0 {
+		state.store(.Idle, .Release)
 	}
-}
-
-stop :: proc() {
-	for {
-		current := state.load(.Acquire)
-		if current == .Idle || current == .Stopping do return
-		_, changed := state.compare_exchange(current, .Stopping, .Acq_Rel, .Acquire)
-		if changed do return
-	}
-}
-
-available :: proc() -> bool {
-	return state.load(.Acquire) == .Running
-}
-
-read :: proc() -> (event: Event, ok: bool) {
-	return internal.read(&inbox)
-}
-
-send :: proc(note, velocity: int) {
-	if note < 0 || note > 127 || velocity < 0 || velocity > 127 || !available() do return
-	command := Command {output_generation.load(.Relaxed), u8(note), u8(velocity), 0}
-	if !sync.spsc_try_push(&output, command) do silence()
-}
-
-demo_generation :: proc() -> u64 {
-	return output_generation.load(.Acquire)
-}
-
-cancel_demo :: proc(generation: u64) {
-	_, _ = output_generation.compare_exchange(generation, generation + 1, .Acq_Rel, .Acquire)
-}
-
-// The audio worker is the only producer of timestamped demonstration notes.
-send_demo :: proc(generation: u64, note, velocity: int, at: i64) {
-	if !available() || generation != demo_generation() do return
-	if !sync.spsc_try_push(&demo_output, { generation, u8(note), u8(velocity), at }) {
-		// If cancellation raced with a full queue, preserve the newer generation.
-		cancel_demo(generation)
-	}
-}
-
-silence :: proc() {
-	// A full queue must not prevent a panic when it drops a note-off.
-	_ = output_generation.add(1, .Acq_Rel)
 }
 
 @(private)
 worker_entry :: proc "c" (_: rawptr) -> rawptr {
 	push_context () {
 		_ = pthread_detach(pthread_self())
-
-		for {
-			if state.load(.Acquire) == .Starting do run()
-
-			for {
-				current    := state.load(.Acquire)
-				next       := State.Starting if current == .Restarting else State.Idle
-				_, changed := state.compare_exchange(current, next, .Acq_Rel, .Acquire)
-				if !changed do continue
-				if next == .Idle do return nil
-				break
-			}
-		}
+		worker()
+		return nil
 	}
+}
+
+@(private)
+Device :: struct {
+	seq:  ^alsa.Sequencer,
+	port: u8,
 }
 
 @(private)
@@ -157,26 +47,18 @@ run :: proc() {
 	output_port := seq.create_port(seq.handle, "out", alsa.READ_SUBSCRIBERS, alsa.PORT_TYPE)
 	if output_port < 0 || output_port > 255 do return
 
-	for _ in 0..<internal.QUEUE_SIZE {
-		_ := sync.spsc_try_pop(&output) or_break
-	}
-
-	for _ in 0..<internal.QUEUE_SIZE {
-		_ := sync.spsc_try_pop(&demo_output) or_break
-	}
-
-	last_generation := output_generation.load(.Acquire)
-	_, ready        := state.compare_exchange(.Starting, .Running, .Acq_Rel, .Acquire)
+	device := Device {&seq, u8(output_port)}
+	last_generation, ready := begin_session()
 	if !ready do return
 	defer internal.reset(&inbox)
-	defer _ = panic_output(&seq, u8(output_port))
+	defer _ = panic_output(&device)
 
 	pending: Maybe(Command)
 
 	for available() {
 		drained, connected := receive(&seq, u8(input_port))
 		if !connected do return
-		wait := transmit(&seq, u8(output_port), &last_generation, &pending)
+		wait := transmit(&device, &last_generation, &pending)
 		if !drained do continue
 		_, err := linux.poll(seq.poll, wait)
 		if err == .EINTR do continue
@@ -215,57 +97,19 @@ receive :: proc(seq: ^alsa.Sequencer, port: u8) -> (drained, connected: bool) {
 }
 
 @(private)
-transmit :: proc(seq: ^alsa.Sequencer, port: u8, last_generation: ^u64, pending: ^Maybe(Command)) -> i32 {
-	for _ in 0..<internal.QUEUE_SIZE {
-		generation := output_generation.load(.Acquire)
-		if generation != last_generation^ {
-			if !panic_output(seq, port) do return 4
-			last_generation^ = generation
-		}
-		command, queued := sync.spsc_try_pop(&output)
-		if !queued {
-			if pending^ == nil {
-				command, queued = sync.spsc_try_pop(&demo_output)
-				if !queued do return 4
-				pending^ = command
-			}
-			command = pending^.?
-			if command.generation > generation do continue
-			if command.generation == generation {
-				remaining := command.at - i64(temporal.monotonic_now())
-				if remaining > 0 {
-					return i32(clamp((remaining + i64(temporal.Millisecond) - 1) / i64(temporal.Millisecond), 1, 4))
-				}
-			}
-			pending^ = nil
-		}
-		// If silence raced with the pop, send the panic before the newer note.
-		if command.generation > generation {
-			if !panic_output(seq, port) {
-				silence()
-				return 4
-			}
-			last_generation^ = command.generation
-		}
-		if command.generation < output_generation.load(.Acquire) do continue
-		packet := alsa.note_packet(port, alsa.SUBSCRIBERS, int(command.note), int(command.velocity))
-		if seq.output(seq.handle, &packet) < 0 {
-			silence()
-			return 4
-		}
-	}
-
-	return 0
+write_note :: proc(device: ^Device, command: Command) -> bool {
+	packet := alsa.note_packet(device.port, alsa.SUBSCRIBERS, int(command.note), int(command.velocity))
+	return device.seq.output(device.seq.handle, &packet) >= 0
 }
 
 @(private)
-panic_output :: proc(seq: ^alsa.Sequencer, port: u8) -> bool {
+panic_output :: proc(device: ^Device) -> bool {
 	all_sent := true
 	controls := [3]u32 {alsa.ALL_SOUND_OFF, alsa.SUSTAIN, alsa.ALL_NOTES_OFF}
 
 	for control in controls {
-		packet := alsa.control_packet(port, alsa.SUBSCRIBERS, 0, control, 0)
-		if seq.output(seq.handle, &packet) < 0 do all_sent = false
+		packet := alsa.control_packet(device.port, alsa.SUBSCRIBERS, 0, control, 0)
+		if device.seq.output(device.seq.handle, &packet) < 0 do all_sent = false
 	}
 
 	return all_sent

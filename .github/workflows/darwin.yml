@@ -1,0 +1,96 @@
+name: Apple Silicon
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  compiler:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      trame: ${{ steps.lock.outputs.trame }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: lock
+        run: jq -er '"trame=" + .nodes.trame.locked.rev' flake.lock >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: sachahjkl/trame
+          ref: ${{ steps.lock.outputs.trame }}
+          path: ext/trame
+          persist-credentials: false
+      - uses: sachahjkl/deployment-actions/.github/actions/setup-nix@942e4fcca1f1b13e99c3338903e95fa75ddec9b1
+      - uses: ./ext/trame/.github/actions/build-formula-darwin
+        with:
+          trame: ext/trame
+
+  piano:
+    needs: compiler
+    runs-on: macos-26
+    timeout-minutes: 50
+    env:
+      TRAME: ext/trame
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: sachahjkl/trame
+          ref: ${{ needs.compiler.outputs.trame }}
+          path: ext/trame
+          persist-credentials: false
+      - uses: ./ext/trame/.github/actions/setup-formula-darwin
+      - name: Verify the piano bank
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fL --retry 3 -O https://github.com/sachahjkl/ivoire/releases/download/flac-2/ivoire-steinway.ivp
+          echo '622fee71c9d171b70031debca0198721dde772720c380aa242a92e5bd71e236d  ivoire-steinway.ivp' | shasum -a 256 -c -
+          echo "IVOIRE_STEINWAY=$PWD/ivoire-steinway.ivp" >> "$GITHUB_ENV"
+      - uses: ./ext/trame/.github/actions/build-app-darwin
+        id: app
+        with:
+          program: ivoire
+      - name: Test the distribution build offscreen
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          HOME="$(mktemp -d "$RUNNER_TEMP/piano.XXXXXXXX")"
+          export HOME
+          ./build/ivoire --test
+          ./build/ivoiretool prepare-resources
+      - uses: ./ext/trame/.github/actions/package-darwin
+        timeout-minutes: 20
+        with:
+          executable: build/ivoire
+          name: Ivoire
+          id: software.froment.ivoire
+          version: ${{ steps.app.outputs.version }}
+          icon: web/ivoire.png
+          resources: build/resources
+          launch-test: --test
+          window-test: "true"
+          window-screenshot: "true"
+      - name: Verify the embedded sample bank and notices
+        run: |
+          set -euo pipefail
+          resources=build/macos/Ivoire.app/Contents/Resources
+          cmp "$IVOIRE_STEINWAY" "$resources/ivoire-steinway.ivp"
+          cmp tools/ivoiretool/Trame-NOTICES "$resources/licenses/trame/THIRD-PARTY-NOTICES"
+          test -s build/macos/window.png
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ivoire-darwin-arm64
+          path: |
+            build/macos/Ivoire.dmg
+            build/macos/window.png
+          if-no-files-found: error
+          compression-level: 0

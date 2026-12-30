@@ -1,0 +1,74 @@
+#module internal
+
+// The two timestamp words keep the packet aligned to four bytes.
+Packet_List :: struct {
+	count:  u32,
+	time:   [2]u32,
+	length: u16,
+	data:   [3]u8,
+}
+
+#assert(offset_of(Packet_List, length) == 12)
+#assert(offset_of(Packet_List, data) == 14)
+
+message :: proc(status, key, value: u8) -> Packet_List {
+	return {count = 1, length = 3, data = {status, key, value}}
+}
+
+decode :: proc(status: u8, key, value: int) -> (event: Event, ok: bool) {
+	channel := int(status & 15)
+	switch status & 0xf0 {
+	case 0x80, 0x90:
+		if key < 0 || key >= 128 do return {}, false
+		velocity := value if status >= 0x90 else 0
+		if velocity < 0 || velocity >= 128 do return {}, false
+		return {channel, key, velocity}, true
+	case 0xb0:
+		switch key {
+		case 64:
+			if value < 0 || value >= 128 do return {}, false
+			return {channel, PEDAL, value}, true
+		case 120, 123:
+			return {channel, RESET_CHANNEL, 0}, true
+		}
+	}
+	return {}, false
+}
+
+publish_messages :: proc(inbox: ^Inbox, bytes: []u8, generation: u64) {
+	for i := 0; i < len(bytes); {
+		status := bytes[i]
+		i      += 1
+		if status < 0x80 || status >= 0xf0 do continue
+		width := 1 if status & 0xe0 == 0xc0 else 2
+		if i + width > len(bytes) do return
+		if bytes[i] >= 128 do continue
+		if width == 2 {
+			if bytes[i + 1] >= 128 do continue
+			event, ok := decode(status, int(bytes[i]), int(bytes[i + 1]))
+			if ok do publish_at(inbox, event, generation)
+		}
+		i += width
+	}
+}
+
+// CoreMIDI owns the list and guarantees each declared packet is present.
+publish_packets :: proc(inbox: ^Inbox, list: ^Packet_List, generation: u64) {
+	if list.count > QUEUE_SIZE {
+		reset(inbox)
+		return
+	}
+	bytes  := cast([^]u8) list
+	offset := 4
+
+	for _ in 0..<int(list.count) {
+		length := int(bytes[offset + 8]) | (int(bytes[offset + 9]) << 8)
+		offset += 10
+		if offset + length > 65536 {
+			reset(inbox)
+			return
+		}
+		publish_messages(inbox, bytes[offset:offset + length], generation)
+		offset = (offset + length + 3) & ~3
+	}
+}

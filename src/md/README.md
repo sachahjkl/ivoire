@@ -300,4 +300,6 @@ change of harmony. Keep written attacks and the practice click on the grid.
 
 ## File Index
 
-This overview holds the initial design.
+- [Native build](features/build-darwin.md) — Package the piano and its sample bank together.
+- [Audio output](features/audio-darwin.md) — Feed the shared synthesizer into Apple audio devices.
+- [MIDI](features/midi-darwin.md) — Connect instruments through CoreMIDI.

@@ -315,7 +315,13 @@ test_piano :: proc() -> bool {
 	if !test_window_zoom() do return false
 	if !test_practice_tempo() do return false
 	mixer: synth.Synth
-	synth.start_voice(&mixer, 60, 90, p.instrument)
+	instrument := p.instrument
+	#if target.OS == .Darwin {
+		// The installed test has no environment override. A missing bank must not pass with a synthesized voice.
+		if !synth.instrument_available(synth.STEINWAY) || synth.instrument_removable(synth.STEINWAY) do return false
+		instrument = synth.STEINWAY
+	}
+	synth.start_voice(&mixer, 60, 90, instrument)
 	attack: [2400]synth.Stereo_Frame
 	synth.render(&mixer, attack, 80)
 	peak := f32(0)

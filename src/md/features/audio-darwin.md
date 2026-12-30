@@ -1,0 +1,14 @@
+# Audio on Apple Silicon
+
+Keep the mixer and the IVP decoder on their existing workers. AudioQueue accepts
+interleaved stereo floats at the mixer's rate and converts for the default output.
+Prime three blocks before starting. Count submitted blocks until AudioQueue
+returns them so the score follows the queue across starts and cancellations.
+
+Only the mixer worker writes samples. The callback returns a preallocated buffer
+and signals the worker. Bound the wait so a stalled device cannot trap shutdown.
+Stop synchronously on the worker before reusing buffers or releasing their owner.
+
+Resolve the bundled bank from the executable in Contents/MacOS. Finder does
+not set the working directory to the bundle. Keep the environment override
+for tests and the adjacent file for unbundled builds.

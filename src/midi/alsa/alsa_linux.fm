@@ -126,22 +126,14 @@ control_packet :: proc(port: u8, destination: Address, channel: u8, control: u32
 }
 
 decode :: proc(packet: ^Packet) -> (event: internal.Event, ok: bool) {
-	channel := int(packet.bytes[0])
+	channel := packet.bytes[0]
 	if channel >= 16 do return {}, false
 	switch packet.kind {
 	case .Note_On, .Note_Off:
-		note     := int(packet.bytes[1])
-		velocity := int(packet.bytes[2]) if packet.kind == .Note_On else 0
-		if note >= 128 || velocity >= 128 do return {}, false
-		return {channel, note, velocity}, true
+		status := u8(0x90) if packet.kind == .Note_On else u8(0x80)
+		return internal.decode(status | channel, int(packet.bytes[1]), int(packet.bytes[2]))
 	case .Controller:
-		switch packet.parameter {
-		case SUSTAIN:
-			if packet.value < 0 || packet.value >= 128 do return {}, false
-			return {channel, internal.PEDAL, int(packet.value)}, true
-		case ALL_SOUND_OFF, ALL_NOTES_OFF:
-			return {channel, internal.RESET_CHANNEL, 0}, true
-		}
+		return internal.decode(0xb0 | channel, int(packet.parameter), int(packet.value))
 	case:
 	}
 	return {}, false

@@ -1,0 +1,188 @@
+#+build linux,darwin
+
+#module midi
+
+#import "internal"
+#import "std:sync"
+#import "std:temporal"
+
+@(private)
+State :: enum u32 {
+	Idle,
+	Starting,
+	Running,
+	Stopping,
+	Restarting,
+}
+
+@(private)
+Command :: struct {
+	generation:     u64,
+	note, velocity: u8,
+	at: i64,
+}
+
+@(private)
+state: Atomic(State)
+
+@(private)
+initialized: bool
+
+@(private)
+inbox: internal.Inbox
+
+@(private)
+output_generation: Atomic(u64)
+
+@(private)
+output_storage: [internal.QUEUE_SIZE]Command
+
+@(private)
+output: sync.Spsc_Ring(Command)
+
+@(private)
+demo_storage: [internal.QUEUE_SIZE]Command
+
+@(private)
+demo_output: sync.Spsc_Ring(Command)
+
+start :: proc() {
+	for {
+		switch state.load(.Acquire) {
+		case .Idle:
+			if !initialized {
+				internal.init(&inbox)
+				output, _      = sync.spsc_make(output_storage)
+				demo_output, _ = sync.spsc_make(demo_storage)
+				initialized    = true
+			}
+			state.store(.Starting, .Release)
+			launch()
+			return
+		case .Stopping:
+			_, changed := state.compare_exchange(.Stopping, .Restarting, .Acq_Rel, .Acquire)
+			if changed do return
+		case:
+			return
+		}
+	}
+}
+
+stop :: proc() {
+	for {
+		current := state.load(.Acquire)
+		if current == .Idle || current == .Stopping do return
+		_, changed := state.compare_exchange(current, .Stopping, .Acq_Rel, .Acquire)
+		if changed do return
+	}
+}
+
+available :: proc() -> bool {
+	return state.load(.Acquire) == .Running
+}
+
+read :: proc() -> (event: Event, ok: bool) {
+	return internal.read(&inbox)
+}
+
+send :: proc(note, velocity: int) {
+	if note < 0 || note > 127 || velocity < 0 || velocity > 127 || !available() do return
+	command := Command {output_generation.load(.Relaxed), u8(note), u8(velocity), 0}
+	if !sync.spsc_try_push(&output, command) do silence()
+}
+
+demo_generation :: proc() -> u64 {
+	return output_generation.load(.Acquire)
+}
+
+cancel_demo :: proc(generation: u64) {
+	_, _ = output_generation.compare_exchange(generation, generation + 1, .Acq_Rel, .Acquire)
+}
+
+// The audio worker is the only producer of timestamped demonstration notes.
+send_demo :: proc(generation: u64, note, velocity: int, at: i64) {
+	if !available() || generation != demo_generation() do return
+	if !sync.spsc_try_push(&demo_output, { generation, u8(note), u8(velocity), at }) {
+		// If cancellation raced with a full queue, preserve the newer generation.
+		cancel_demo(generation)
+	}
+}
+
+silence :: proc() {
+	// A full queue must not prevent a panic when it drops a note-off.
+	_ = output_generation.add(1, .Acq_Rel)
+}
+
+@(private)
+worker :: proc() {
+	for {
+		if state.load(.Acquire) == .Starting do run()
+
+		for {
+			current    := state.load(.Acquire)
+			next       := State.Starting if current == .Restarting else State.Idle
+			_, changed := state.compare_exchange(current, next, .Acq_Rel, .Acquire)
+			if !changed do continue
+			if next == .Idle do return
+			break
+		}
+	}
+}
+
+@(private)
+begin_session :: proc() -> (generation: u64, ready: bool) {
+	for _ in 0..<internal.QUEUE_SIZE {
+		_ := sync.spsc_try_pop(&output) or_break
+	}
+
+	for _ in 0..<internal.QUEUE_SIZE {
+		_ := sync.spsc_try_pop(&demo_output) or_break
+	}
+
+	generation = output_generation.load(.Acquire)
+	_, ready   = state.compare_exchange(.Starting, .Running, .Acq_Rel, .Acquire)
+	return generation, ready
+}
+
+@(private)
+transmit :: proc(device: ^Device, last_generation: ^u64, pending: ^Maybe(Command)) -> i32 {
+	for _ in 0..<internal.QUEUE_SIZE {
+		generation := output_generation.load(.Acquire)
+		if generation != last_generation^ {
+			if !panic_output(device) do return 4
+			last_generation^ = generation
+		}
+		command, queued := sync.spsc_try_pop(&output)
+		if !queued {
+			if pending^ == nil {
+				command, queued = sync.spsc_try_pop(&demo_output)
+				if !queued do return 4
+				pending^ = command
+			}
+			command = pending^.?
+			if command.generation > generation do continue
+			if command.generation == generation {
+				remaining := command.at - i64(temporal.monotonic_now())
+				if remaining > 0 {
+					return i32(clamp((remaining + i64(temporal.Millisecond) - 1) / i64(temporal.Millisecond), 1, 4))
+				}
+			}
+			pending^ = nil
+		}
+		// If silence raced with the pop, send the panic before the newer note.
+		if command.generation > generation {
+			if !panic_output(device) {
+				silence()
+				return 4
+			}
+			last_generation^ = command.generation
+		}
+		if command.generation < output_generation.load(.Acquire) do continue
+		if !write_note(device, command) {
+			silence()
+			return 4
+		}
+	}
+
+	return 0
+}

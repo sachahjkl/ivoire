@@ -4,16 +4,6 @@
 #import "synth"
 
 @(private)
-libc :: #foreign "system:c"
-
-@(private)
-#foreign libc {
-	pthread_create :: proc(thread: ^uint, attributes: rawptr, entry: proc "c" (rawptr) -> rawptr, argument: rawptr) -> i32 ---
-	pthread_detach :: proc(thread: uint) -> i32 ---
-	pthread_self :: proc() -> uint ---
-}
-
-@(private)
 Pulse_Sample_Spec :: struct {
 	format:   i32,
 	rate:     u32,
@@ -60,21 +50,6 @@ Audio_Stream :: struct {
 
 @(private)
 PULSE_BLOCK_BYTES :: BLOCK_FRAMES * size_of(synth.Stereo_Frame)
-
-@(private)
-start_worker :: proc() -> bool {
-	thread: uint
-	return pthread_create(&thread, nil, worker_entry, nil) == 0
-}
-
-@(private)
-worker_entry :: proc "c" (_: rawptr) -> rawptr {
-	push_context () {
-		_ = pthread_detach(pthread_self())
-		run_worker()
-	}
-	return nil
-}
 
 @(private)
 open_stream :: proc(stream: ^Audio_Stream) -> bool {

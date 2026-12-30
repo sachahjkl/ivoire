@@ -7,6 +7,7 @@ fmt :: #import "std:format"
 #import "std:strings"
 time :: #import "std:temporal"
 #import "audio"
+#import "product"
 #import "trame:draw"
 #import "trame:font"
 #import "trame:platform"
@@ -435,9 +436,13 @@ run :: proc(options: Options) -> bool {
 }
 
 main :: proc() {
+	if len(os.args) == 2 && os.args[1] == "--version" {
+		_ = os.write_standard_output("ivoire " + product.VERSION + "\n")
+		return
+	}
 	options, valid := parse_options(os.args[1:])
 	if !valid {
-		_ = os.write_standard_error("Usage: ivoire [file.html | file.ivoirelicence] or ivoire --headless | --test | --screenshot image.png\n")
+		_ = os.write_standard_error("Usage: ivoire [file.html | file.ivoirelicence] or ivoire --version | --headless | --test | --screenshot image.png\n")
 		os.exit(2)
 	}
 	if !run(options) { os.exit(1) }

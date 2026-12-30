@@ -1,7 +1,8 @@
-#+build linux, windows
+#+build linux, windows, darwin
 
 #module bank
 
+#import "base:target"
 #import "std:memory"
 #import "std:os"
 #import "std:strings"
@@ -78,7 +79,13 @@ open_banks :: proc(data: string) {
 		separator := strings.last_index_any(executable, EXECUTABLE_SEPARATORS)
 		if separator >= 0 do supplied = executable[:separator + 1]
 	}
-	load_bank(1, "IVOIRE_STEINWAY", "ivoire-steinway.ivp", "", supplied)
+	steinway := "ivoire-steinway.ivp"
+	#if target.OS == .Darwin {
+		if strings.has_suffix(supplied, "/Contents/MacOS/") {
+			steinway = "../Resources/ivoire-steinway.ivp"
+		}
+	}
+	load_bank(1, "IVOIRE_STEINWAY", steinway, "", supplied)
 	load_bank(0, "IVOIRE_BANK", "ivoire.ivp", data, supplied)
 	load_bank(2, "IVOIRE_KNIGHT", "ivoire-knight.ivp", data, supplied)
 	load_bank(3, "IVOIRE_KAWAI", "ivoire-kawai.ivp", data, supplied)

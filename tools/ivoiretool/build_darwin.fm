@@ -1,0 +1,51 @@
+#module ivoiretool
+
+fmt :: #import "std:format"
+#import "std:os"
+toolbox :: #import "trame:toolbox"
+
+run_darwin :: proc(trame: string, args: []string) -> bool {
+	if args[0] == "prepare-resources" && len(args) == 1 {
+		bank := audio_bank() or_return
+		directory :: "build/resources"
+		if !install_licenses(trame, directory) do return false
+		return execute({"install", "-m", "644", bank, fmt.temp("{}/{}", directory, STEINWAY_FILE)})
+	}
+	if args[0] == "build" && len(args) <= 2 {
+		mode := len(args) == 2 ?args[1]: "debug"
+		if mode == "debug" || mode == "release" do return build_app(trame, mode == "release")
+	}
+	_ = os.write_standard_error("Usage : ivoiretool build [debug|release] | prepare-resources | banks | split-banks SOURCE DEST\n")
+	os.exit(2)
+	return false
+}
+
+build_app :: proc(trame: string, release: bool) -> bool {
+	project := toolbox.Project {
+		name = "ivoire", src = "src", program = PROGRAM, toolkit = trame,
+		defines = {development_define(!release)},
+	}
+	if !toolbox.build_native(project, release) do return false
+
+	decoder :: "build/ivoire.bank.o"
+	output :: "build/ivoire.output.o"
+	test :: "build/audio-queue-test"
+	defer _ = os.remove(decoder)
+	defer _ = os.remove(output)
+	defer _ = os.remove(test)
+	if !execute({ "clang", "-std=c11", "src/audio/tests/output_darwin_test.c", "-o", test }) do return false
+	if !execute({ test }) do return false
+	if !execute({ "clang", "-arch", toolbox.DARWIN_ARM64_ARCH, "-mmacosx-version-min=" + toolbox.DARWIN_MINIMUM_VERSION,
+			"-std=c11", release ?"-O2": "-O0", "-c", "src/audio/native/output_darwin.c", "-o", output}) do return false
+	if !execute({ "clang", "-arch", toolbox.DARWIN_ARM64_ARCH, "-mmacosx-version-min=" + toolbox.DARWIN_MINIMUM_VERSION,
+			"-std=c11", release ?"-O2": "-O0", "-c", DECODER_SOURCE, "-o", decoder}) do return false
+
+	return toolbox.formula_build_exe({
+			pkg = project.src, out = PROGRAM, target = "darwin", .release,
+			collections = toolbox.project_collections(project),
+			defines     = toolbox.project_defines(project, .Darwin, linked = true),
+			link_native = true, extra_libs = {decoder, output},
+			extra_link_flags = {"-framework", "AudioToolbox", "-framework", "CoreAudio", "-framework", "CoreMIDI",
+				"-framework", "IOKit", "-framework", "Security"},
+		}, {echo = true})
+}

@@ -1,0 +1,65 @@
+#module midi_tests
+
+#import "../internal"
+#import "std:testing"
+
+@(test)
+test_aligned_packets :: proc(t: ^testing.T) {
+	inbox: internal.Inbox
+	internal.init(&inbox)
+	// Two packets with a two-byte gap after the first payload.
+	words: [12]u32
+	bytes    := cast([^]u8) & words
+	bytes[0]  = 2
+	bytes[12] = 8
+	first    := [8]u8 {0xc4, 8, 0x94, 60, 99, 0xb4, 64, 127}
+
+	for byte, i in first { bytes[14 + i] = byte }
+
+	bytes[32] = 9
+	second   := [9]u8 {0x84, 60, 42, 0x9f, 64, 0, 0xbf, 123, 0}
+
+	for byte, i in second { bytes[34 + i] = byte }
+
+	internal.publish_packets(&inbox, cast(^internal.Packet_List) & words, 0)
+	expected := [5]internal.Event {{4, 60, 99}, {4, -1, 127}, {4, 60, 0}, {15, 64, 0}, {15, -2, 0}}
+
+	for want in expected {
+		event, ok := internal.read(&inbox)
+		testing.expect(t, ok && event == want, "Each packet retains channel, velocity and message order.")
+	}
+
+	_, extra := internal.read(&inbox)
+	testing.expect(t, !extra, "Program changes produce no notes.")
+}
+
+@(test)
+test_output_and_late_input :: proc(t: ^testing.T) {
+	inbox: internal.Inbox
+	internal.init(&inbox)
+	packet := internal.message(0x90, 63, 117)
+	testing.expect(t, packet.count == 1 && packet.length == 3 && packet.time[0] == 0 && packet.time[1] == 0, "Output is immediate.")
+	internal.reset(&inbox)
+	internal.publish_packets(&inbox, &packet, 0)
+	packet = internal.message(0x90, 63, 0)
+	internal.publish_packets(&inbox, &packet, 1)
+	reset, ok     := internal.read(&inbox)
+	off, received := internal.read(&inbox)
+	testing.expect(t, ok && reset.note == -3, "Stop resets input.")
+	testing.expect(t, received && off.channel == 0 && off.note == 63 && off.velocity == 0, "Only the new release survives.")
+}
+
+@(test)
+test_input_limits :: proc(t: ^testing.T) {
+	inbox: internal.Inbox
+	internal.init(&inbox)
+	packet       := internal.message(0x90, 60, 55)
+	packet.length = 2
+	internal.publish_packets(&inbox, &packet, 0)
+	_, ok := internal.read(&inbox)
+	testing.expect(t, !ok, "A partial note cannot read the next packet.")
+	packet.count = internal.QUEUE_SIZE + 1
+	internal.publish_packets(&inbox, &packet, 0)
+	reset, received := internal.read(&inbox)
+	testing.expect(t, received && reset.note == -3, "An oversized packet list releases held keys.")
+}
