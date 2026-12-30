@@ -1,0 +1,71 @@
+#module main
+
+#import "std:collections"
+fmt :: #import "std:format"
+#import "std:os"
+#import "trame:changelog"
+#import "trame:release"
+#import "trame:toolbox"
+
+require_valid :: proc(errors: collections.Array(string)) {
+	for message in collections.to_slice(&errors) {
+		_ = os.write_standard_error(fmt.temp("changelog: {}\n", message))
+	}
+	if errors.count != 0 { os.exit(1) }
+}
+
+main :: proc() {
+	project := toolbox.Project {
+		name = "ivoire",
+		repository = "https://github.com/sachahjkl/ivoire",
+		version_file = "src/product/product.fm",
+		version_line = "VERSION :: ",
+	}
+	args := os.args[1:]
+	if len(args) == 1 && args[0] == "preview" {
+		command := changelog.command(project)
+		if command.run_with(args, command.user) != .Done { os.exit(1) }
+		return
+	}
+	check := len(args) == 1 && args[0] == "check"
+	if !check && (len(args) != 2 || args[0] != "assemble") {
+		_ = os.write_standard_error("Usage: ivoiretool changelog check | preview | assemble X.Y.Z\n")
+		os.exit(2)
+	}
+	options := changelog.project_options(&project)
+	problems, count := changelog.check(options)
+	require_valid(problems)
+	current := toolbox.project_version(project)
+	if changelog.read_changelog(options.root).last_version == "" {
+		_ = os.write_standard_error("changelog: missing release in CHANGELOG.md\n")
+		os.exit(1)
+	}
+	if check {
+		_ = os.write_standard_output(fmt.temp("changelog: {}, {} fragments\n", current, count))
+		return
+	}
+	version := args[1]
+	if !release.semver_newer(current, version) {
+		_ = os.write_standard_error(fmt.temp("changelog: expected X.Y.Z after {}\n", current))
+		os.exit(1)
+	}
+	source, err := os.read_entire_file(project.version_file, context.temp_allocator)
+	if err != .None { os.exit(1) }
+	next := toolbox.version_set(string(source), project.version_line, version) or { os.exit(1) }
+	// Prepare the source beside the original before assembly consumes the fragments.
+	staged := fmt.temp("{}.next", project.version_file)
+	if os.write_entire_file(staged, transmute([]u8) next) != .None {
+		_ = os.write_standard_error(fmt.temp("changelog: cannot write {}\n", staged))
+		os.exit(1)
+	}
+	entries, errors := changelog.assemble(options, version)
+	if errors.count != 0 { _ = os.remove(staged) }
+	require_valid(errors)
+	if os.rename(staged, project.version_file) != .None {
+		_ = os.write_standard_error(fmt.temp("changelog: notes assembled, cannot install {}\n", staged))
+		os.exit(1)
+	}
+	remaining, _ := changelog.check(options, version)
+	require_valid(remaining)
+	_ = os.write_standard_output(fmt.temp("changelog: assembled {}, {} entries\n", version, entries))
+}

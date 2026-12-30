@@ -157,6 +157,11 @@ perpetual licence for €29 including tax. Use Ivoire User License for the Paddl
 Display Personal License for the edition and keep the signed
 edition ID `supporter`. Generate the production Worker mapping from the checkout price.
 The product ID identifies the catalogue entry, not a purchase or an entitlement.
+Keep the last released version in `src/product/product.fm` until the next notes are assembled.
+Use Trame to check the roadmap, fragments and release history against that version.
+Prepare the next stable version locally so the maintainer can review the notes and version
+together before signing or publishing anything.
+
 The website links to the stable archives and opens Paddle for a new purchase.
 Publish the exact CI archives used for the checksums and signed executable manifests.
 A tag build must never replace a release asset, even when the source revision matches.

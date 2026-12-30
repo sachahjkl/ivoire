@@ -2,7 +2,6 @@
 
 ## Now
 
-- **Project checks.** Validate the roadmap and fragments and assemble release notes.
 - **Activation checks.** Verify offline file activation on both Linux and Windows after a purchase.
 
 ## Next
