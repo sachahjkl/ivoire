@@ -130,7 +130,7 @@ picked_export :: proc(result: platform.Dialog_Result, _: rawptr) {
 	if result.status == .Chosen && len(result.paths) == 1 {
 		open_review(.File, result.paths[0])
 	} else {
-		panel.error = i18n.tr("The file picker is unavailable. Drop the HTML file into Ivoire.")
+		panel.error = i18n.tr("File picker unavailable. Drop the HTML file here.")
 	}
 }
 
@@ -290,14 +290,14 @@ review_problem :: proc(review: library.Review) -> string {
 	switch review.problem {
 	case .File: return i18n.tr("Import failed. Check the iReal Pro HTML file.")
 	case .Empty:
-		if review.source == .Managed { return i18n.tr("There are no imported songs to remove.") }
-		if review.source == .Online || review.source == .Private { return i18n.tr("The catalog is empty.") }
-		return i18n.tr("This file contains no readable iReal Pro songs.")
+		if review.source == .Managed do return i18n.tr("No imports to remove.")
+		if review.source == .Online || review.source == .Private { return i18n.tr("No songs in this catalog.") }
+		return i18n.tr("No readable iReal Pro songs in this file.")
 	case .Network: return i18n.tr("Download failed. Check your connection and try again.")
 	case .Authentication: return i18n.tr("Sign-in failed. Try again in your browser.")
 	case .Storage: return i18n.tr("Cannot update the Songbook. Check disk space and permissions.")
-	case .Busy: return i18n.tr("The Songbook is busy. Try again in a moment.")
-	case .Configuration: return i18n.tr("Set the catalog address before downloading songs.")
+	case .Busy: return i18n.tr("Songbook busy. Try again in a moment.")
+	case .Configuration: return i18n.tr("Set the catalog address in this file:")
 	case .Melody_Chart: return i18n.tr("Open an imported chart in Workshop, then drop the MIDI file again.")
 	case .Melody_File: return i18n.tr("Use a readable MIDI file with one melody track and one note at a time.")
 	case .Melody_Length: return i18n.tr("The melody does not fit the chart’s beat grid.")
@@ -325,11 +325,9 @@ paint_review :: proc(right, y, height: int) -> bool {
 	case panel.melody_error != .None: message = review_problem({source = .Melody, problem = panel.melody_error})
 	case panel.error != "":
 	case panel.confirming:
-		text := managed ?i18n.tr("Remove from the Songbook?"): i18n.tr("Add to the Songbook?")
-		center_label(x + 22, mid - 96, 660, 38, 24, wine, text)
-		center_label(x + 22, mid - 49, 660, 30, 18, ink, fmt.temp("{} {}", i18n.tr("Selected:"), review.selected))
-		detail := managed ?i18n.tr("This removes all selected imports. Your HTML files stay on disk."):
-		i18n.tr("Ivoire saves all selected songs on this computer.")
+		center_label(x + 22, mid - 49, 660, 30, 22, ink, fmt.temp("{} {}", i18n.tr("Selected:"), review.selected))
+		detail := managed ?i18n.tr("Your original HTML files stay on disk."):
+		i18n.tr("Ivoire saves songs on this computer.")
 		center_label(x + 22, mid - 8, 660, 30, 16, quiet, detail)
 		review_button(x + 176, mid + 53, 168, i18n.tr("Back"), .Back)
 		review_button(x + 360, mid + 53, 168, managed ?i18n.tr("Remove"): i18n.tr("Import"), .Confirm)
@@ -342,7 +340,7 @@ paint_review :: proc(right, y, height: int) -> bool {
 		message = review.source == .Online || review.source == .Private ?i18n.tr("Loading the catalog…"): i18n.tr("Reading songs…")
 	case review.stage == .Saving:
 		message = managed ?i18n.tr("Removing songs…"): i18n.tr("Saving songs…")
-		if review.source == .Melody { message = i18n.tr("Checking and saving the MIDI melody…") }
+		if review.source == .Melody { message = i18n.tr("Saving the MIDI melody…") }
 		if review.device_code != "" {
 			center_label(x + 22, mid - 96, 660, 38, 19, ink, i18n.tr("Check this code in your browser to sign in."))
 			center_label(x + 22, mid - 48, 660, 60, 38, wine, review.device_code)
@@ -350,7 +348,7 @@ paint_review :: proc(right, y, height: int) -> bool {
 			return true
 		}
 		if review.source == .Online || review.source == .Private {
-			message = fmt.temp("{}  {} / {}", i18n.tr("Downloading and saving songs…"), review.completed, review.selected)
+			message = fmt.temp("{}  {} / {}", i18n.tr("Downloading songs…"), review.completed, review.selected)
 		}
 	case review.stage == .Failed: message = review_problem(review)
 	case review.stage == .Done:
@@ -395,7 +393,7 @@ paint_review_row :: proc(x, y: int, row: library.Review_Row, cursor, hover: bool
 
 paint_review_footer :: proc(v: Book_View, y: int, review: library.Review) {
 	if v.count == 0 {
-		label(v.x + 14, v.y + 20, 17, quiet, review.pending ?i18n.tr("Searching…"): i18n.tr("No songs found"))
+		label(v.x + 14, v.y + 20, 17, quiet, review.pending ?i18n.tr("Searching…"): i18n.tr("No matching songs"))
 	}
 	if !review.pending {
 		label(v.x + 6, y + 10, 15, ink, fmt.temp("{} {}    {} {}", i18n.tr("Matches:"), v.count, i18n.tr("Selected:"), review.selected))

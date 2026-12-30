@@ -78,18 +78,18 @@ port_panel :: proc(x, y: int) {
 	ready := !headless && midi.available()
 	midi_status: string
 	#if target.OS == .Linux {
-		midi_status = ready ?i18n.tr("ALSA ports ready. Use aconnect to connect your keyboard to Ivoire.")
-		: i18n.tr("ALSA ports unavailable. Check access to the MIDI sequencer.")
+		midi_status = ready ?i18n.tr("Connect your keyboard to Ivoire with aconnect.")
+		: i18n.tr("ALSA ports unavailable. Check MIDI sequencer access.")
 	} else #if target.OS == .Darwin {
-		midi_status = ready ?i18n.tr("CoreMIDI ports ready. Select Ivoire in your MIDI app.")
+		midi_status = ready ?i18n.tr("Select Ivoire in your MIDI app.")
 		: i18n.tr("CoreMIDI ports unavailable.")
 	} else {
-		midi_status = i18n.tr("Ivoire does not support MIDI devices on this system.")
+		midi_status = i18n.tr("MIDI devices are not supported on this system.")
 	}
 	label(x + 26, y + 128, 16, quiet, midi_status)
 	if ready { button(x + 26, y + 164, 213, p.output ?i18n.tr("Disable MIDI output"): i18n.tr("Enable MIDI output"), .Output, 0, p.output) }
 	engrave(x + 26, y + 222, 25, ink, i18n.tr("OSC controller"))
-	state := "127.0.0.1 : 9000"
+	state := "127.0.0.1:9000"
 	if p.listen && osc.failed() { state = i18n.tr("UDP port 9000 unavailable") }
 	else if p.listen && osc.available() { state = i18n.tr("Listening on 127.0.0.1:9000") }
 	label(x + 26, y + 262, 16, quiet, state)
@@ -103,7 +103,7 @@ port_panel :: proc(x, y: int) {
 	if p.exporting {
 		msg := i18n.tr("Exporting…")
 		if !takefile.busy() {
-			msg = takefile.failed() ?i18n.tr("MIDI export failed."): takefile.path()
+			msg = takefile.failed() ?i18n.tr("MIDI export failed. Check disk space and permissions."): takefile.path()
 		}
 		label(x + 26, y + 459, 15, quiet, short_text(msg, 74))
 	}

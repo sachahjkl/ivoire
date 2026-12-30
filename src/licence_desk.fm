@@ -84,7 +84,7 @@ licence_controls :: proc(s: ^Settings, em: f32) {
 	if !l.status.registered {
 		ui.space(ui.GROUP_GAP)
 		ui.next({width = ui.fill(), text_pad = 0})
-		ui.paragraph(i18n.tr("Ivoire checks the key on this computer, without a network connection."))
+		ui.paragraph(i18n.tr("Ivoire checks your key offline."))
 		ui.space(ui.ITEM_GAP)
 		if ui.button("licence_site", i18n.tr("Get a licence"), lucide.EXTERNAL_LINK,
 			{icon_font = ui.lucide_icons(), face = .Ghost}).clicked {ui.open(product.SITE_URL, .Url)}

@@ -194,19 +194,19 @@ paint_book :: proc(x, y, height: int) {
 	}
 	if v.count == 0 {
 		pending := !headless && library.pending()
-		label(v.x + 14, v.y + 20, 17, quiet, pending ?i18n.tr("Searching…"): i18n.tr("No songs found"))
+		label(v.x + 14, v.y + 20, 17, quiet, pending ?i18n.tr("Searching…"): i18n.tr("No matching songs"))
 	}
 	if v.count > 0 { label(v.x + 12, footer + 10, 15, ink, fmt.temp("{} / {}", book.cursor + 1, v.count)) }
 	info := i18n.tr("↑ ↓  Select     Enter  Open")
-	if library.total() == 0 { info = i18n.tr("Drop an iReal Pro HTML file anywhere in the window.") }
+	if library.total() == 0 { info = i18n.tr("Drop an iReal Pro HTML file here.") }
 	private_server := library.private_available()
 	width  := private_server ?122: 156
 	stride := width + 12
 	if hover_help != "" { info = hover_help }
-	if inside(v.x, footer + 41, width, 34) { info = i18n.tr("Ctrl+O  Choose a file or drop it into the window.") }
-	if inside(v.x + stride, footer + 41, width, 34) { info = i18n.tr("Ctrl+L  Choose songs to download.") }
-	if inside(v.x + 2 * stride, footer + 41, width, 34) { info = i18n.tr("Ctrl+P  Download piano sounds.") }
-	if inside(v.x + 660 - width, footer + 41, width, 34) { info = i18n.tr("Ctrl+M  Choose imported songs to remove.") }
+	if inside(v.x, footer + 41, width, 34) { info = i18n.tr("Ctrl+O · Choose an HTML file or drop it here.") }
+	if inside(v.x + stride, footer + 41, width, 34) { info = i18n.tr("Ctrl+L · Browse songs") }
+	if inside(v.x + 2 * stride, footer + 41, width, 34) { info = i18n.tr("Ctrl+P") }
+	if inside(v.x + 660 - width, footer + 41, width, 34) { info = i18n.tr("Ctrl+M · Select imports to remove") }
 	if tag_error { info = i18n.tr("Could not save favorites and tags.") }
 	if !headless && library.failed() { info = i18n.tr("Import failed. Check the iReal Pro HTML file.") }
 	center_label(v.x + 125, footer + 5, 535, 30, 15, quiet, fit_label(info, 531, 15))

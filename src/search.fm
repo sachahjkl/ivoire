@@ -84,9 +84,9 @@ build_search_boxes :: proc(size: [2]int) {
 		if ui.focus_key() == 0 { ui.focus_next_field() }
 		ui.next({width = ui.fill(), height = ui.pct(1)})
 		if ui.tags("bare") {
-			hint := i18n.tr("Search by title or composer…")
+			hint := i18n.tr("Title or composer")
 			if panel.editing { hint = i18n.tr("Personal tags") }
-			if library.review().stage == .Review { hint = i18n.tr("Search by title, composer or playlist…") }
+			if library.review().stage == .Review { hint = i18n.tr("Title, composer or playlist") }
 			result := ui.line_edit("###query", &search.field, {
 					placeholder = hint, placeholder_focused = true,
 					clearable = true, own_menu = true,

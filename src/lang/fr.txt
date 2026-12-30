@@ -6,15 +6,11 @@ fr Choisir le son
 en Find your keys
 fr Repérer les touches
 
-en Use the AZERTY keyboard layout
-fr Utiliser un clavier AZERTY
+en AZERTY keyboard
+fr Clavier AZERTY
 
 en Show note names on white keys
 fr Afficher les notes sur les touches blanches
-
-
-en Show note names on the white keys.
-fr Afficher le nom des notes sur les touches blanches.
 
 en Free Play
 fr Jeu libre
@@ -22,8 +18,8 @@ fr Jeu libre
 en Piano sounds
 fr Timbres
 
-en Ctrl+P  Download piano sounds.
-fr Ctrl+P  Télécharger des timbres de piano.
+en Ctrl+P
+fr Ctrl+P
 
 en Catalog
 fr Catalogue
@@ -130,8 +126,8 @@ fr Choisir un fichier de licence
 en Get a licence
 fr Obtenir une licence
 
-en Ivoire checks the key on this computer, without a network connection.
-fr Ivoire vérifie la clé sur cet ordinateur, sans connexion à Internet.
+en Ivoire checks your key offline.
+fr Ivoire vérifie ta clé hors ligne.
 
 en Remove the licence
 fr Retirer la licence
@@ -181,11 +177,11 @@ fr Voir le site d’Ivoire
 en Songbook
 fr Répertoire
 
-en Search by title or composer…
-fr Saisis un titre ou un compositeur…
+en Title or composer
+fr Titre ou compositeur
 
-en Search by title, composer or playlist…
-fr Saisis un titre, un compositeur ou une playlist…
+en Title, composer or playlist
+fr Titre, compositeur ou liste de lecture
 
 en All
 fr Tout
@@ -283,26 +279,26 @@ fr Impossible d’enregistrer les favoris et les étiquettes.
 en Searching…
 fr Recherche…
 
-en No songs found
-fr Aucun titre trouvé
+en No matching songs
+fr Aucun résultat
 
 en ↑ ↓  Select     Enter  Open
 fr ↑ ↓  Sélectionner     Entrée  Ouvrir
 
-en Drop an iReal Pro HTML file anywhere in the window.
-fr Dépose un fichier HTML iReal Pro dans la fenêtre.
+en Drop an iReal Pro HTML file here.
+fr Dépose un fichier HTML iReal Pro ici.
 
 en Import iReal HTML…
 fr Importer un fichier iReal…
 
-en Ctrl+O  Choose a file or drop it into the window.
-fr Ctrl+O  Choisis un fichier ou dépose-le dans la fenêtre.
+en Ctrl+O · Choose an HTML file or drop it here.
+fr Ctrl+O · Choisis un fichier HTML ou dépose-le ici.
 
-en Ctrl+L  Choose songs to download.
-fr Ctrl+L  Choisis les morceaux à télécharger.
+en Ctrl+L · Browse songs
+fr Ctrl+L · Parcourir les morceaux
 
-en Ctrl+M  Choose imported songs to remove.
-fr Ctrl+M  Choisis les morceaux importés à supprimer.
+en Ctrl+M · Select imports to remove
+fr Ctrl+M · Choisir les imports à supprimer
 
 en Select matches · Ctrl+Shift+A
 fr Cocher les résultats · Ctrl+Maj+A
@@ -343,23 +339,23 @@ fr Ce morceau a déjà un fichier MIDI personnel.
 en Cannot save the MIDI file. Check disk space and permissions.
 fr Échec de l’enregistrement MIDI. Vérifie l’espace libre et les droits d’accès.
 
-en Checking and saving the MIDI melody…
-fr Vérification et enregistrement de la mélodie MIDI…
+en Saving the MIDI melody…
+fr Enregistrement de la mélodie MIDI…
 
-en The file picker is unavailable. Drop the HTML file into Ivoire.
-fr Sélecteur indisponible. Dépose le fichier HTML dans Ivoire.
+en File picker unavailable. Drop the HTML file here.
+fr Sélecteur indisponible. Dépose le fichier HTML ici.
 
 en Choose an iReal Pro HTML file…
 fr Choisis un fichier HTML iReal Pro…
 
-en There are no imported songs to remove.
-fr Aucun morceau importé à supprimer.
+en No imports to remove.
+fr Aucun import à supprimer.
 
-en The catalog is empty.
-fr Le catalogue est vide.
+en No songs in this catalog.
+fr Aucun morceau dans ce catalogue.
 
-en This file contains no readable iReal Pro songs.
-fr Ivoire ne trouve aucun morceau iReal Pro lisible dans ce fichier.
+en No readable iReal Pro songs in this file.
+fr Aucun morceau iReal Pro lisible dans ce fichier.
 
 en Download failed. Check your connection and try again.
 fr Échec du téléchargement. Vérifie ta connexion et réessaie.
@@ -367,29 +363,23 @@ fr Échec du téléchargement. Vérifie ta connexion et réessaie.
 en Cannot update the Songbook. Check disk space and permissions.
 fr Échec de la mise à jour. Vérifie l’espace libre et les droits d’accès.
 
-en The Songbook is busy. Try again in a moment.
-fr Le répertoire est occupé. Réessaie dans un instant.
+en Songbook busy. Try again in a moment.
+fr Répertoire occupé. Réessaie dans un instant.
 
-en Set the catalog address before downloading songs.
-fr Indique l’adresse du catalogue avant de télécharger des morceaux.
+en Set the catalog address in this file:
+fr Indique l’adresse du catalogue dans ce fichier :
 
 en Could not complete the operation.
 fr Impossible de terminer l’opération.
 
-en Remove from the Songbook?
-fr Supprimer du répertoire ?
-
-en Add to the Songbook?
-fr Ajouter au répertoire ?
-
 en Selected:
 fr Sélection :
 
-en This removes all selected imports. Your HTML files stay on disk.
-fr Ivoire supprime les morceaux sélectionnés et conserve tes fichiers HTML.
+en Your original HTML files stay on disk.
+fr Tes fichiers HTML d’origine restent sur le disque.
 
-en Ivoire saves all selected songs on this computer.
-fr Ivoire enregistre les morceaux sélectionnés sur cet ordinateur.
+en Ivoire saves songs on this computer.
+fr Ivoire enregistre les morceaux sur cet ordinateur.
 
 en Back
 fr Retour
@@ -415,8 +405,8 @@ fr Suppression des morceaux…
 en Saving songs…
 fr Enregistrement des morceaux…
 
-en Downloading and saving songs…
-fr Téléchargement et enregistrement des morceaux…
+en Downloading songs…
+fr Téléchargement des morceaux…
 
 en Songs removed:
 fr Morceaux supprimés :
@@ -472,20 +462,20 @@ fr MIDI et OSC
 en MIDI keyboard
 fr Clavier MIDI
 
-en ALSA ports ready. Use aconnect to connect your keyboard to Ivoire.
-fr Ports ALSA disponibles. Relie ton clavier à Ivoire avec aconnect.
+en Connect your keyboard to Ivoire with aconnect.
+fr Relie ton clavier à Ivoire avec aconnect.
 
-en ALSA ports unavailable. Check access to the MIDI sequencer.
+en ALSA ports unavailable. Check MIDI sequencer access.
 fr Ports ALSA indisponibles. Vérifie l’accès au séquenceur MIDI.
 
-en CoreMIDI ports ready. Select Ivoire in your MIDI app.
-fr Ports CoreMIDI disponibles. Choisis Ivoire dans ton application MIDI.
+en Select Ivoire in your MIDI app.
+fr Choisis Ivoire dans ton application MIDI.
 
 en CoreMIDI ports unavailable.
 fr Ports CoreMIDI indisponibles.
 
-en Ivoire does not support MIDI devices on this system.
-fr Ivoire ne prend pas en charge les périphériques MIDI sur ce système.
+en MIDI devices are not supported on this system.
+fr Périphériques MIDI non pris en charge sur ce système.
 
 en Disable MIDI output
 fr Désactiver la sortie MIDI
@@ -520,8 +510,8 @@ fr Enregistrer en MIDI
 en Exporting…
 fr Export en cours…
 
-en MIDI export failed.
-fr Échec de l’export MIDI.
+en MIDI export failed. Check disk space and permissions.
+fr Échec de l’export MIDI. Vérifie l’espace libre et les droits d’accès.
 
 en Organ
 fr Orgue
@@ -539,12 +529,6 @@ fr Piano
 
 en Instrument
 fr Instrument
-
-en Choose the sound of the keyboard.
-fr Choisis le son du clavier.
-
-en Set the instrument volume.
-fr Règle le volume de l’instrument.
 
 en Use Q and Z instead of A and W.
 fr Utilise les touches Q et Z à la place de A et W.

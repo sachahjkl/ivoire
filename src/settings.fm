@@ -28,11 +28,10 @@ ZOOM_PREF :: "appearance.zoom"
 INSTRUMENTS :: ["Yamaha C5", "Rhodes", "Organ", "Steinway B", "Knight upright", "Kawai grand"]
 NOTE_NAMES_PREF :: "piano.note_names"
 PIANO_PREFS := [3]config.Def {
-	{name = NOTE_NAMES_PREF, title = "Show note names on white keys", kind = .Bool, default = {b = true},
-		description = "Show note names on the white keys."},
+	{name = NOTE_NAMES_PREF, title = "Show note names on white keys", kind = .Bool, default = {b = true}},
 	{name = VOLUME_PREF, title = "Volume", kind = .Int, default = {i = 72},
-		bounded = true, min = 0, max = 100, description = "Set the instrument volume."},
-	{name = AZERTY_PREF, title = "Use the AZERTY keyboard layout", kind = .Bool,
+		bounded = true, min = 0, max = 100},
+	{name = AZERTY_PREF, title = "AZERTY keyboard", kind = .Bool,
 		description = "Use Q and Z instead of A and W."},
 }
 
@@ -166,7 +165,6 @@ settings_instruments :: proc(s: ^Settings) {
 	defs := [1]config.Def {{
 			name = INSTRUMENT_PREF, title = "Instrument", kind = .String,
 			default = {s = s.instrument_names[0]}, choices = s.instrument_names[:count],
-			description = "Choose the sound of the keyboard.",
 		}}
 	config.register(&s.prefs, defs)
 	s.instruments_ready = true
