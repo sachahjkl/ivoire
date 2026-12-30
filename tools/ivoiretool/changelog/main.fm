@@ -11,13 +11,14 @@ require_valid :: proc(errors: collections.Array(string)) {
 	for message in collections.to_slice(&errors) {
 		_ = os.write_standard_error(fmt.temp("changelog: {}\n", message))
 	}
+
 	if errors.count != 0 { os.exit(1) }
 }
 
 main :: proc() {
 	project := toolbox.Project {
-		name = "ivoire",
-		repository = "https://github.com/sachahjkl/ivoire",
+		name         = "ivoire",
+		repository   = "https://github.com/sachahjkl/ivoire",
 		version_file = "src/product/product.fm",
 		version_line = "VERSION :: ",
 	}
@@ -32,7 +33,7 @@ main :: proc() {
 		_ = os.write_standard_error("Usage: ivoiretool changelog check | preview | assemble X.Y.Z\n")
 		os.exit(2)
 	}
-	options := changelog.project_options(&project)
+	options         := changelog.project_options(&project)
 	problems, count := changelog.check(options)
 	require_valid(problems)
 	current := toolbox.project_version(project)
