@@ -207,8 +207,9 @@ melody_source_label :: proc(id: int) -> string {
 	switch source {
 	case .Study: return i18n.tr("Chord study")
 	case .Adaptation: return i18n.tr("Adaptation")
-	case .Written: return i18n.tr("Written melody")
+	case .Written: break
 	}
+	return i18n.tr("Written melody")
 }
 
 workshop :: proc(w: int, c: jazz.Chord) {
@@ -343,7 +344,6 @@ workshop :: proc(w: int, c: jazz.Chord) {
 
 licence_status :: proc() -> string {
 	switch access {
-	case .Loading: return i18n.tr("Checking your license…")
 	case .Trial:
 		days := support.days_left()
 		if days == 0 do return settings.licence.options.explanation
@@ -352,7 +352,9 @@ licence_status :: proc() -> string {
 	case .Expired: return i18n.tr("Your 30-day trial has ended.")
 	case .Invalid: return i18n.tr("Could not verify the trial period.")
 	case .Licensed: return i18n.tr("License activated")
+	case .Loading: break
 	}
+	return i18n.tr("Checking your license…")
 }
 
 overlay :: proc(w, h: int) {

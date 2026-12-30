@@ -99,12 +99,12 @@ compile_decoder_linux :: proc(object: string) -> bool {
 	return execute({"cc", "-std=c11", "-pthread", "-c", DECODER_SOURCE, "-o", object})
 }
 
-test_module_linux :: proc(trame, source, program: string, development: bool) -> bool {
+test_module_linux :: proc(trame, source, program, define: string) -> bool {
 	object := fmt.temp("{}.o", program)
 	defer _ = os.remove(object)
 	if !execute({ "formula", "build", source, "--test", "--emit", "obj",
 			"--collection", fmt.temp("trame={}/src", trame), "--collection", fmt.temp("vendor={}/vendor", trame),
-			"--define", development_define(development), "-o", object}) {return false}
+			"--define", define, "-o", object}) {return false}
 	if !execute({ "cc", "-no-pie", object, "-lfontconfig", "-lm", "-ldl", "-lpthread", "-o", program }) { return false }
 	return execute({program})
 }
@@ -129,6 +129,7 @@ package_linux :: proc(trame, bank: string) -> bool {
 	}
 
 	name :: "ivoire-linux-x86_64"
+	if !run_tool_linux(trame, "tools/ivoiretool/notices", { "notices", "--check" }) do return false
 	archive :: "build/ivoire-linux-x86_64.tar.gz"
 	stage := os.make_directory_temp("build", ".ivoire-package-*", context.temp_allocator) or err {
 		_ = os.write_standard_error(fmt.temp("Dossier temporaire du paquet : {}.\n", err))
@@ -139,7 +140,9 @@ package_linux :: proc(trame, bank: string) -> bool {
 	program   := fmt.temp("{}/ivoire", directory)
 	object    := fmt.temp("{}/ivoire.o", stage)
 	temporary_archive := fmt.temp("{}/{}.tar.gz", stage, name)
-	if !execute({ "mkdir", "-p", fmt.temp("{}/licenses", directory) }) { return false }
+	if !execute({ "mkdir", "-p", fmt.temp("{}/licenses/trame", directory) }) { return false }
+	if !execute({ "install", "-m", "644", fmt.temp("{}/LICENSE", trame), fmt.temp("{}/licenses/trame/LICENSE", directory) }) do return false
+	if !execute({ "install", "-m", "644", "tools/ivoiretool/Trame-NOTICES", fmt.temp("{}/licenses/trame/THIRD-PARTY-NOTICES", directory) }) do return false
 
 	if !execute({ "ln", "-s", bank, fmt.temp("{}/{}", directory, STEINWAY_FILE) }) { return false }
 
@@ -191,6 +194,13 @@ test :: proc(trame: string) -> bool {
 	tests := []string {"src/jazz/tests", "src/lead/tests", "src/library/tests", "src/midi/tests", "src/osc/tests", "src/takefile/tests"}
 
 	for path in tests {
+		#if target.OS == .Linux {
+			// The library imports socket from system:c, which needs the system linker.
+			if path == "src/library/tests" {
+				if !test_module_linux(trame, path, "build/library-suite", "THREADS_PTHREAD=true") do return false
+				continue
+			}
+		}
 		if !execute({ "formula", "test", path, "--mode", "debug", "--define", "THREADS_PTHREAD=true", "--collection",
 				fmt.temp("trame={}/src", trame), "--collection", fmt.temp("vendor={}/vendor", trame)}) {return false}
 	}
@@ -227,6 +237,10 @@ main :: proc() {
 			if !run_tool_linux(trame, "tools/shop", os.args) { os.exit(1) }
 			return
 		}
+		if args[0] == "notices" {
+			if !run_tool_linux(trame, "tools/ivoiretool/notices", args) { os.exit(1) }
+			return
+		}
 		if args[0] == "update" {
 			if !run_tool_linux(trame, "tools/ivoiretool/update", args) { os.exit(1) }
 			return
@@ -238,7 +252,7 @@ main :: proc() {
 	}
 	if len(args) > 2 || (len(args) == 2 && args[0] != "screenshot") ||
 	(args[0] != "build" && args[0] != "test" && args[0] != "test-distribution" && args[0] != "screenshot" && args[0] != "site" && args[0] != "package" && args[0] != "banks") {
-		_ = os.write_standard_error("Usage : ivoiretool build | test | test-distribution | screenshot [image.png] | site | package | banks | split-banks SOURCE DEST | catalogue OUT FILE.html... | licence ... | paddle ... | worker | update ...\n")
+		_ = os.write_standard_error("Usage : ivoiretool build | test | test-distribution | screenshot [image.png] | site | package | notices [--check] | banks | split-banks SOURCE DEST | catalogue OUT FILE.html... | licence ... | paddle ... | worker | update ...\n")
 		os.exit(2)
 	}
 	if args[0] == "banks" {
@@ -266,9 +280,10 @@ run_linux :: proc(trame: string, args: []string) -> bool {
 	if !build(trame, development) do return false
 	switch args[0] {
 	case "test", "test-distribution":
-		if !test_module_linux(trame, "src/support", "build/trial", development) { return false }
-		if !test_module_linux(trame, "src/library", "build/library-tests", development) { return false }
-		if !test_module_linux(trame, "src/updates.fm", "build/updates", development) { return false }
+		define := development_define(development)
+		if !test_module_linux(trame, "src/support", "build/trial", define) { return false }
+		if !test_module_linux(trame, "src/library", "build/library-tests", define) { return false }
+		if !test_module_linux(trame, "src/updates.fm", "build/updates", define) { return false }
 		return test(trame)
 	case "screenshot":
 		path := len(args) == 2 ?args[1]: SCREENSHOT

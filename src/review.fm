@@ -281,8 +281,9 @@ review_title :: proc(source: library.Source) -> string {
 	case .Online: return i18n.tr("Online catalog")
 	case .Private: return i18n.tr("Personal server")
 	case .Managed: return i18n.tr("Manage imports")
-	case .Melody: return i18n.tr("Add a MIDI melody")
+	case .Melody: break
 	}
+	return i18n.tr("Add a MIDI melody")
 }
 
 review_problem :: proc(review: library.Review) -> string {
@@ -302,8 +303,9 @@ review_problem :: proc(review: library.Review) -> string {
 	case .Melody_Length: return i18n.tr("The melody does not fit the chart’s beat grid.")
 	case .Melody_Exists: return i18n.tr("This chart already has a personal MIDI file.")
 	case .Melody_Storage: return i18n.tr("Cannot save the MIDI file. Check disk space and permissions.")
-	case .None: return i18n.tr("Could not complete the operation.")
+	case .None: break
 	}
+	return i18n.tr("Could not complete the operation.")
 }
 
 paint_review :: proc(right, y, height: int) -> bool {

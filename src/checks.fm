@@ -288,14 +288,15 @@ test_trial :: proc() -> bool {
 	update_access(.Trial)
 	activate(.Sequence, 0)
 	if p.mode != .Sequence do return false
-	id := p.demo_id
+	expected_id := product.DEVELOPMENT ?p.demo_id: 0
 
 	for state in end_states {
 		update_access(.Trial)
 		update_access(state)
+		if p.demo_id != expected_id do return false
 		if product.DEVELOPMENT {
-			if p.mode != .Sequence || p.demo_id != id || p.screen != .Piano do return false
-		} else if p.mode != .Idle || p.demo_id != 0 || p.screen == .Piano { return false }
+			if p.mode != .Sequence || p.screen != .Piano do return false
+		} else if p.mode != .Idle || p.screen == .Piano { return false }
 	}
 
 	activate(.Licence, 0)
@@ -543,11 +544,23 @@ test_songbook :: proc() {
 	assert(ui.line_edit_selection(&search.field) == "Blue")
 
 	finish_copy :: proc(window: ^platform.Window) {
-		#if target.OS == .Windows {
-			assert(platform.clipboard_worker_wait(5 * time.Second))
-		} else {
-			_ = platform.poll_events(window, false)
+		deadline := now_ms() + 5000
+
+		for now_ms() < deadline {
+			build_search(WINDOW_SIZE)
+
+			for event in platform.poll_events(window, false) {
+				if event.kind == .Clipboard_Data && event.clipboard.write {
+					assert(event.clipboard.ok)
+					assert(route_search(event, WINDOW_SIZE))
+					return
+				}
+			}
+
+			threads.yield()
 		}
+
+		assert(false)
 	}
 	press(.C, ctrl)
 	finish_copy(window)
@@ -866,6 +879,8 @@ test_import_sheet :: proc(dir: string) {
 	window := platform.open_window_offscreen("Import check", MINIMUM_SIZE)
 	assert(window != nil)
 	defer platform.destroy_window(window)
+	assert(platform.drop_target_enable(window, true))
+	defer platform.drop_target_enable(window, false)
 	wait_for :: proc(window: ^platform.Window, stage: library.Stage) {
 		deadline := now_ms() + 5000
 

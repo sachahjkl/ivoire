@@ -145,8 +145,9 @@ pending_snapshot :: proc() -> (chart: int, pending: bool) {
 	switch job.action {
 	case .Save: return -1, true
 	case .Attach_Melody: return job.chart, true
-	case .None, .Open, .Update, .Close: return -1, false
+	case .None, .Open, .Update, .Close: break
 	}
+	return -1, false
 }
 
 poll_review :: proc(allow_snapshot: bool = true) -> bool {

@@ -1,0 +1,18 @@
+#module main
+
+#import "std:os"
+#import "trame:toolbox"
+
+main :: proc() {
+	args := os.args[1:]
+	if len(args) > 1 || len(args) == 1 && args[0] != "--check" {
+		_ = os.write_standard_error("notices [--check]\n")
+		os.exit(2)
+	}
+	// This file accompanies Trame's licence. Ivoire has its own commercial terms.
+	p := toolbox.Project {name = "Trame", systems = {.Linux}}
+	if why := toolbox.third_party_notices(p, "tools/ivoiretool/Trame-NOTICES", len(args) == 1); why != "" {
+		_ = os.write_standard_error(why)
+		os.exit(1)
+	}
+}

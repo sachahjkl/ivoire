@@ -7,11 +7,11 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     formula = {
-      url = "github:sachahjkl/formula/669d361f02dd382c14311890f6d2018350c29152";
+      url = "github:sachahjkl/formula/9dc9b27d3964f7239772963608ceda3f87ff2b80";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     trame = {
-      url = "github:sachahjkl/trame/8ede3d4845d5f95d6b7852ddce1ea79faca05392";
+      url = "github:sachahjkl/trame/37db353d275e2cbb26bcf1e975e593b5d7b0f596";
       inputs = {
         nixpkgs.follows = "nixpkgs";
         formula.follows = "formula";
@@ -88,6 +88,8 @@
           mkdir -p "$out/share/ivoire"
           cp -r build/site "$out/share/ivoire/"
           cp src/assets/*.txt "$out/share/ivoire/"
+          install -Dm644 "$TRAME/LICENSE" "$out/share/ivoire/licenses/trame/LICENSE"
+          install -Dm644 tools/ivoiretool/Trame-NOTICES "$out/share/ivoire/licenses/trame/THIRD-PARTY-NOTICES"
         '';
       };
   in {
@@ -113,7 +115,7 @@
     };
     formatter.${system} = pkgs.alejandra;
     devShells.${system}.default = pkgs.mkShell {
-      packages = tools ++ hooks.enabledPackages ++ [pkgs.alsa-utils pkgs.flac pkgs.go];
+      packages = tools ++ hooks.enabledPackages ++ [pkgs.alsa-utils pkgs.cargo pkgs.rustc pkgs.flac pkgs.go];
       buildInputs = [pkgs.fontconfig];
       TRAME = "${trame}";
       TRAME_NATIVE_PREBUILT = "${native}";

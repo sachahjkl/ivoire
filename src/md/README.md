@@ -223,8 +223,8 @@ Treat the search field as an editor from the moment the Songbook opens. Preserve
 case and keep the caret visible. Keep selection and undo history separate from the result cursor.
 Use Trame's single-line editor. Route text editing before piano shortcuts. Up and Down move
 between results. Left and Right edit the query. Keep clipboard access off the interface thread.
-The offscreen check uses the process clipboard. It pumps the window on Linux and
-waits for the clipboard worker on Windows before it reads the copied text.
+Send clipboard write confirmations to the editor so it can finish a cut. Keep paste replies
+separate. The offscreen check pumps the editor and window until the process clipboard confirms the write.
 Ignore case, accents and punctuation variants when matching titles. Map each match back to
 the original text so the highlight stays aligned with accents and apostrophes.
 Constant row height lets the view address any visible row directly from a pixel offset without
@@ -262,6 +262,9 @@ Engrave the platform symbol beside each download name. Keep the names as the acc
 labels and the arrows as the action. The archive contains the application and its font
 licenses, not the Nix build environment. The Windows archive includes Trame's embedded
 monospace font license because the settings share Trame's text faces.
+The Linux executable links Trame's text library. Resolve its notices from the same Cargo lock as the build.
+Keep the notices under `licenses/trame` so the MIT licence in that folder clearly applies to Trame.
+Check the committed notices when packaging. Nix can then install them without fetching crates in the build sandbox.
 Describe the trial for the linked build only.
 
 MIDI and local OSC feed the same note state as the computer keyboard. Keep sources and channels distinct

@@ -32,3 +32,4 @@ Keep `ivoire-steinway.ivp` next to the executable.
 Open **Songbook → Piano sounds** to download more pianos. Restart Ivoire to use them.
 
 See `licenses/Salamander-LICENSE.txt` for the audio sources and licenses. The same directory contains the Cormorant Garamond and Bravura font licenses.
+See `licenses/trame/` for the toolkit license and the notices for its fonts, icons and native text library.

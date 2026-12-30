@@ -228,6 +228,10 @@ route_search :: proc(event: platform.Event, size: [2]int) -> bool {
 		_, count := utf8.encode_rune(event.text)
 		if !search_printable(event.text) || count > search_room() do return true
 	case .Clipboard_Data:
+		if event.clipboard.write {
+			build_search(size, {event})
+			return true
+		}
 		if search.captured { search.paste_id = 0 }
 		finish_search_paste(event.clipboard)
 		return true
