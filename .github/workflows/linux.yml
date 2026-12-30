@@ -27,6 +27,7 @@ jobs:
       - name: Test with software Vulkan and package the piano
         run: |
           nix flake check --no-write-lock-file
+          nix develop --no-write-lock-file -c ./build.sh changelog check
           nix develop --no-write-lock-file -c ./build.sh package
       - name: Save the Steinway bank for the CI cache
         if: steps.steinway.outputs.cache-hit != 'true'
