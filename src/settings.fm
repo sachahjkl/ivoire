@@ -104,6 +104,19 @@ settings_read :: proc(_: rawptr) {
 	prefs_page.language_start(&s.prefs, catalogs)
 }
 
+settings_changed :: proc(_: rawptr, name: string, prefs: ^config.Prefs) {
+	ref    := config.ref_of(prefs, name)
+	change := &ref
+	if ui.frame_effects_deferred() {
+		change  = ui.frame_new(config.Ref)
+		change^ = ref
+	}
+	ui.frame_effect(&settings, change, proc(data: rawptr) {
+			prefs := &settings.prefs
+			settings_apply(nil, config.entry(prefs, (^config.Ref)(data)^).def.name, prefs)
+		})
+}
+
 settings_apply :: proc(_: rawptr, name: string, prefs: ^config.Prefs) {
 	s := &settings
 	if name == "" || name == prefs_page.LANGUAGE_PREF {
@@ -206,7 +219,7 @@ settings_loaded :: proc(_: rawptr, _: u64) {
 
 		updates_init(s.window, &s.prefs)
 	}
-	config.watch(&s.prefs, "", settings_apply, nil)
+	config.watch(&s.prefs, "", settings_changed, nil)
 	settings_instruments(s)
 	settings_apply(nil, "", &s.prefs)
 	s.ready = true
@@ -475,6 +488,27 @@ test_appearance_save :: proc(s: ^Settings, path: string) -> bool {
 	defer config.reset(&s.prefs, prefs_page.THEME_PREF)
 	defer config.reset(&s.prefs, ZOOM_PREF)
 	defer config.user_writer_stop(&s.writer, &s.prefs)
+
+	activate(.Settings, 0)
+	prefs_page.show(&s.page, &s.prefs, {pages = SETTINGS_PAGES[:]}, "appearance")
+	layout := layout_for(WINDOW_SIZE)
+
+	for _ in 0..<SMOKE_FRAMES { render_piano(WINDOW_SIZE, layout, false) }
+
+	choice := ui.box_find(&s.state, "th0")
+	if choice == nil || choice.a11y == nil do return false
+	if choice.a11y.name == config.string_of(&s.prefs, prefs_page.THEME_PREF) { choice = ui.box_find(&s.state, "th1") }
+	if choice == nil do return false
+	pos    := (choice.rect.min + choice.rect.max) * 0.5
+	serial := s.theme.serial
+	render_piano(WINDOW_SIZE, layout, false, settings_events = {{kind = .Mouse_Press, .pos, button = .Left, buttons = {.Left}}})
+	render_piano(WINDOW_SIZE, layout, false, settings_events = {{kind = .Mouse_Release, .pos, button = .Left}})
+	config.user_writer_save(&s.writer, &s.prefs)
+	render_piano(WINDOW_SIZE, layout, false, settings_events = {{kind = .Key_Press, key = .Equal, mods = {.Ctrl}}})
+	if serial == s.theme.serial || ui.zoom(&s.state) <= 1 do return false
+	prefs_page.show(&s.page, &s.prefs, {pages = SETTINGS_PAGES[:]}, "general")
+	render_piano(WINDOW_SIZE, layout, false, settings_events = {{kind = .Key_Press, key = .Escape}})
+	config.reset(&s.prefs, ZOOM_PREF)
 
 	for name in ["Champagne", "Silver", "Champagne"] {
 		if config.set_string(&s.prefs, prefs_page.THEME_PREF, name) != .None do return false
