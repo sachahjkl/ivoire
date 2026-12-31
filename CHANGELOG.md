@@ -2,6 +2,20 @@
 
 This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and semantic versioning.
 
+## [0.3.1] - 2026-12-31 10:07
+
+### Added
+- **Download Ivoire for Apple Silicon.** The website links to the DMG and its SHA-256 checksum. The app requires macOS 13 or later.
+
+### Changed
+- **Clearer piano controls on macOS.** The workshop, register and footer use consistent controls in light and dark appearances. Songbook and Metronome have icons beside their labels, and check marks identify selected controls.
+- **Clearer MIDI and OSC panel on macOS.** See the MIDI routes, OSC listener state and take export in separate groups that fit the window and follow its appearance.
+- **Ivoire follows the Mac appearance.** You can still select light or dark mode in Settings. The licence screen groups activation and receipt details under the piano logo.
+- **Choose a download.** The website offers the package for your computer. Use the arrow to choose another platform.
+
+### Fixed
+- **Reduce crackle when a piano sample arrives late.** The piano fades across a sample gap and keeps the note in time.
+
 ## [0.3.0] - 2026-12-31 04:04
 
 ### Added
@@ -128,6 +142,7 @@ The Songbook identifies chord studies, adaptations and written melodies. Chord s
 - **Songbook phrasing.** Search results put imported charts before short exercises. Imported changes follow the bar and meter. Shared chord tones can ring across changes. The right-hand study varies with the harmony.
 - **Space now toggles Sustain.** Tap Space again or click the switch to release the pedal. A blue line marks notes that the pedal holds.
 
+[0.3.1]: https://github.com/sachahjkl/ivoire/releases/tag/v0.3.1
 [0.3.0]: https://github.com/sachahjkl/ivoire/releases/tag/v0.3.0
 [0.2.1]: https://github.com/sachahjkl/ivoire/releases/tag/v0.2.1
 [0.2.0]: https://github.com/sachahjkl/ivoire/releases/tag/v0.2.0
