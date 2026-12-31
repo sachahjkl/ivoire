@@ -69,13 +69,13 @@ Settings :: struct {
 	instruments_ready: bool,
 	note_names:        bool,
 	last_frame:        int,
-	ready, focus_key, show_licence, write_failed: bool,
+	ready, closing, focus_key, show_licence, write_failed: bool,
 }
 
 settings: Settings
 
-settings_read :: proc(_: rawptr) {
-	s        := &settings
+settings_read :: proc(data: rawptr) {
+	s        := (^Settings)(data)
 	s.files   = prefs_page.program_files(support.PROGRAM, memory = headless)
 	defaults := prefs_page.STANDARD_DEFAULTS
 	defaults.app_name, defaults.theme = "Ivoire", "Champagne"
@@ -102,6 +102,12 @@ settings_read :: proc(_: rawptr) {
 		{"fr", #load("lang/updates-fr.txt", string)},
 	}
 	prefs_page.language_start(&s.prefs, catalogs)
+}
+
+settings_read_discard :: proc(data: rawptr) {
+	s := (^Settings)(data)
+	config.prefs_destroy(&s.prefs)
+	prefs_page.program_files_destroy(&s.files)
 }
 
 settings_changed :: proc(_: rawptr, name: string, prefs: ^config.Prefs) {
@@ -183,8 +189,12 @@ settings_instruments :: proc(s: ^Settings) {
 	settings_apply(nil, INSTRUMENT_PREF, &s.prefs)
 }
 
-settings_loaded :: proc(_: rawptr, _: u64) {
-	s := &settings
+settings_loaded :: proc(data: rawptr, _: u64) {
+	s := (^Settings)(data)
+	if s.closing {
+		settings_read_discard(s)
+		return
+	}
 	prefs_page.themes_file_init(&s.themes, s.files.themes, ui.THEMES)
 	ui.file_dialog_memory(&s.state, s.files.file_dialogs)
 	if path := config.string_of(&s.prefs, prefs_page.EMOJI_FONT_PREF); path != "" {
@@ -239,21 +249,33 @@ settings_init :: proc(window: ^platform.Window) {
 	}
 	ui.init(&settings.state, &surface.fonts, &settings.theme)
 	if headless {
-		settings_read(nil)
-		settings_loaded(nil, 0)
+		settings_read(&settings)
+		settings_loaded(&settings, 0)
 	} else {
-		ui.task(&settings.state, settings_read, settings_loaded, nil)
+		ui.task(&settings.state, settings_read, settings_loaded, &settings, settings_read_discard)
 	}
 }
 
 settings_destroy :: proc() {
-	s := &settings
+	s        := &settings
+	s.closing = true
+	#if target.OS == .Darwin {
+		if !headless { platform.darwin_close_panels(s.window) }
+	}
 	if s.ready {
 		if !headless {
 			prefs_page.flush(&s.page)
-			updates_destroy()
-			prefs_page.placement_keep(&s.placement, &s.prefs, s.window)
-			config.user_writer_stop(&s.writer, &s.prefs)
+			#if target.OS == .Darwin {
+				prefs_page.placement_keep(&s.placement, &s.prefs, s.window)
+				if !settings_drain_darwin(s) {
+					_ = os.write_standard_error("Ivoire: cannot start the shutdown worker. The last settings changes can be lost.\n")
+					os.exit(1)
+				}
+			} else {
+				updates_destroy()
+				prefs_page.placement_keep(&s.placement, &s.prefs, s.window)
+				config.user_writer_stop(&s.writer, &s.prefs)
+			}
 		}
 		prefs_page.standard_unwatch(&s.standard)
 		prefs_page.destroy(&s.page)
@@ -264,8 +286,7 @@ settings_destroy :: proc() {
 	prefs_page.placement_keeper_destroy(&s.placement)
 	prefs_page.themes_file_destroy(&s.themes)
 	ui.theme_destroy(&s.theme)
-	config.prefs_destroy(&s.prefs)
-	prefs_page.program_files_destroy(&s.files)
+	settings_read_discard(s)
 }
 
 settings_poll :: proc() {

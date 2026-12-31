@@ -1,0 +1,11 @@
+#module main
+
+#import "std:testing"
+#import "trame:config"
+
+@(test)
+settings_shutdown_discards_a_late_read :: proc(t: ^testing.T) {
+	s := Settings {closing = true, prefs = config.prefs_make()}
+	settings_loaded(&s, 0)
+	testing.expect(t, !s.ready && s.prefs.allocator.procedure == nil)
+}

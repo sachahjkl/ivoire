@@ -31,3 +31,14 @@ Exercise theme and zoom changes with a temporary preferences file on the isolate
 The in-memory profile skips the writer that runs after a player changes either setting.
 Click a theme card during a Settings build. A direct preference change skips the input and layout work.
 Exercise the full zoom range in a small Settings window and on a high-density piano surface.
+
+On close, commit pending fields and capture the final window placement on the main thread.
+Placement capture reads the window's native geometry and can notify preference observers.
+Then drain the updater and finish the preference write on the shutdown worker, in that order.
+Keep the window and preferences alive until both operations finish.
+Use one shutdown bound. Trame's updater stop must wait for placement and DMG cleanup to finish.
+If Trame refuses to start the worker, keep the same resources and retry on the main thread.
+Pump native events between attempts. If the bound expires, report failure and exit without teardown or restart.
+
+If Settings is still loading, discard the read result instead of starting services during teardown.
+Offscreen runs keep preferences in memory. An explicit update restart runs after teardown.

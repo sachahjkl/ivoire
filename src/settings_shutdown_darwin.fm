@@ -1,0 +1,28 @@
+#module main
+
+time :: #import "std:temporal"
+#import "trame:config"
+#import "trame:platform"
+
+// One bound covers the updater cleanup and the final preference write.
+DARWIN_SHUTDOWN_BOUND :: 10 * time.Second
+
+settings_drain_darwin :: proc(s: ^Settings, run: proc(proc(rawptr), rawptr, time.Duration) -> bool = platform.run_shutdown,
+	bound: time.Duration = DARWIN_SHUTDOWN_BOUND) -> bool {
+	drain :: proc(data: rawptr) {
+		s := (^Settings)(data)
+		updates_destroy()
+		config.user_writer_stop(&s.writer, &s.prefs)
+	}
+	start := time.monotonic_now()
+
+	for {
+		left := bound - time.monotonic_since(start)
+		if left <= 0 do return false
+		if run(drain, s, left) do return true
+		// Trame did not take ownership. Keep the window and let AppKit progress before retrying.
+		left = bound - time.monotonic_since(start)
+		if left <= 0 do return false
+		_ = platform.poll_events(s.window, wait = true, timeout_ms = clamp(int(left / time.Millisecond), 1, 25))
+	}
+}
