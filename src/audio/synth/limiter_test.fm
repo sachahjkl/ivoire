@@ -1,0 +1,23 @@
+#module synth
+
+#import "std:testing"
+
+@(test)
+test_limiter_recovers_to_unity :: proc(t: ^testing.T) {
+	mixer := Synth {volume = 0.25}
+	peak  := [1]Stereo_Frame {{8, -4}}
+	master(&mixer, peak, 100)
+	testing.expect(t, peak[0].left <= 1, "The first peak stays in full scale without lookahead.")
+	testing.expect_value(t, peak[0].left, -2 * peak[0].right)
+
+	// With no new peak, gain must recover without overshoot.
+	previous := peak[0].left / 8
+	silence: [240]Stereo_Frame
+
+	for _ in 0..<60 do master(&mixer, silence, 100)
+
+	quiet := [1]Stereo_Frame {{1, -0.5}}
+	master(&mixer, quiet, 100)
+	testing.expect(t, quiet[0].left > previous, "Gain recovers after the peak.")
+	testing.expect_value(t, quiet[0], Stereo_Frame {0.25, -0.125})
+}

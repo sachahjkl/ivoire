@@ -71,6 +71,48 @@ test_organ_full_volume_limiter :: proc(t: ^testing.T) {
 }
 
 @(test)
+test_steinway_limiter_gain_changes :: proc(t: ^testing.T) {
+	synth.open_piano()
+	if !synth.instrument_available(synth.STEINWAY) do return
+	limited, reference: synth.Synth
+	input, output: [240]synth.Stereo_Frame
+
+	for _ in 0..<24 {
+		synth.render_offline(&limited, output, 100)
+		synth.render_offline(&reference, input, 25)
+	}
+
+	for note in ([10]int { 36, 48, 55, 60, 64, 67, 72, 76, 79, 84 }) {
+		synth.start_voice(&limited, note, 127, synth.STEINWAY)
+		synth.start_voice(&reference, note, 127, synth.STEINWAY)
+	}
+
+	previous_gain := f32(1)
+	variation, input_peak, output_peak: f32
+
+	for _ in 0..<20 {
+		synth.render_offline(&limited, output, 100)
+		synth.render_offline(&reference, input, 25)
+
+		for frame, index in input {
+			// Quarter volume stays below the limiter and gives the linear reference.
+			left, right := frame.left * 4, frame.right * 4
+			peak        := max(abs(left), abs(right))
+			input_peak   = max(input_peak, peak)
+			output_peak  = max(output_peak, abs(output[index].left), abs(output[index].right))
+			if peak < 0.0001 do continue
+			gain         := abs(left) >= abs(right) ?output[index].left / left: output[index].right / right
+			variation    += abs(gain - previous_gain)
+			previous_gain = gain
+		}
+	}
+
+	testing.expect(t, input_peak > 2 && input_peak < 3, "Only the full-volume chord must drive the limiter.")
+	testing.expect(t, output_peak > 0.90 && output_peak <= 1, "The limiter must protect the chord's peaks.")
+	testing.expectf(t, variation < 4, "The limiter must not follow each waveform peak. Gain variation: {}.", variation)
+}
+
+@(test)
 test_acoustic_registers :: proc(t: ^testing.T) {
 	synth.open_piano()
 	voices := [4]int {synth.STEINWAY, synth.YAMAHA, synth.KNIGHT, synth.KAWAI}

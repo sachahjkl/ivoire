@@ -34,6 +34,9 @@ BLOCK_FRAMES :: 240
 lifecycle: Atomic(Lifecycle)
 
 @(private)
+stream_stalled: Atomic(bool)
+
+@(private)
 command_storage: [COMMAND_COUNT]Command
 
 @(private)
@@ -91,7 +94,7 @@ stop :: proc() {
 }
 
 available :: proc() -> bool {
-	return lifecycle.load(.Acquire) == .Running
+	return lifecycle.load(.Acquire) == .Running && !stream_stalled.load(.Acquire)
 }
 
 // The bank list is independent of the audio device.

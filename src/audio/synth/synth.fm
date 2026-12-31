@@ -20,6 +20,9 @@ STEAL_FADE_FRAMES :: SAMPLE_RATE / 200
 SILENT_GAIN :: 0.00001
 
 @(private)
+LIMITER_RELEASE :: #run f32(math.exp_f64(-1.0 / (0.020 * SAMPLE_RATE)))
+
+@(private)
 PARTIAL_COUNT :: 6
 
 @(private)
@@ -88,6 +91,7 @@ Synth :: struct {
 	deferred_release: bool,
 	hammer_seed:      u32,
 	volume: f64,
+	limiter_reduction: f32,
 }
 
 @(private)
@@ -217,7 +221,8 @@ clear_voices :: proc(synth: ^Synth) {
 	synth.room        = {}
 	synth.tails       = {}
 	synth.pedal_noise = {down = synth.pedal}
-	synth.deferred_release = false
+	synth.deferred_release  = false
+	synth.limiter_reduction = 0
 
 	for &voice in synth.voices {
 		voice.active = false
@@ -324,10 +329,16 @@ master :: proc(synth: ^Synth, output: []Stereo_Frame, volume: int) {
 		synth.volume += (target - synth.volume) * 0.004
 		gain         := f32(synth.volume)
 		magnitude    := max(abs(frame.left), abs(frame.right)) * gain
+		reduction    := synth.limiter_reduction * LIMITER_RELEASE
+		if reduction < 0.000001 do reduction = 0
 		if magnitude > 0.75 {
-			excess := magnitude - 0.75
-			gain   *= (0.75 + excess / (1 + 4 * excess)) / magnitude
+			excess   := magnitude - 0.75
+			ceiling  := 0.75 + excess / (1 + 4 * excess)
+			reduction = max(reduction, 1 - ceiling / magnitude)
 		}
+		// Hold gain across waveform peaks instead of shaping each cycle.
+		synth.limiter_reduction = reduction
+		gain        *= 1 - reduction
 		frame.left  *= gain
 		frame.right *= gain
 	}

@@ -34,7 +34,19 @@ close_stream :: proc(stream: ^Audio_Stream) {
 
 @(private)
 wait_stream :: proc(stream: ^Audio_Stream) -> bool {
-	return ivoire_output_wait(stream.device) != 0
+	result := ivoire_output_wait(stream.device)
+	if result >= 0 do return result != 0
+
+	// Keep the mixer at the same frame while the device holds all buffers.
+	stream_stalled.store(true, .Release)
+	defer stream_stalled.store(false, .Release)
+
+	for lifecycle.load(.Acquire) == .Running {
+		result = ivoire_output_wait(stream.device)
+		if result >= 0 do return result != 0
+	}
+
+	return false
 }
 
 @(private)

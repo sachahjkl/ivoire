@@ -89,6 +89,10 @@ The damper leaves a short recorded resonance. The undamped treble continues afte
 Give the dry close microphones a quiet stereo room response, separate from the mechanical release.
 Keep preparation, file access and allocation out of the mixer.
 
+Protect headroom with a stereo-linked limiter. Keep its gain reduction over nearby
+peaks so it does not follow individual waveform cycles. Recover to unity without
+changing the volume of a signal that never reaches the limiter. Use no lookahead.
+
 Each built-in study owns its category. Pop and classical exercises use three-note chords;
 do not add a seventh or double the root to satisfy a four-slot representation.
 For diatonic major triad exercises, spell the notes and chord roots in the transposed key.

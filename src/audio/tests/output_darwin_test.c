@@ -101,7 +101,7 @@ static void check_callback_boundary(Output *output)
     enum { rotations = 2, ramp_scale = 2048 };
     float samples[sizeof(queue.buffers[0].mAudioData) / sizeof(float)];
     for (unsigned block = 0; block < rotations * BUFFER_COUNT; ++block) {
-        assert(ivoire_output_wait(output));
+        assert(ivoire_output_wait(output) == 1);
         for (unsigned frame = 0; frame < output->frames; ++frame) {
             float value = (float)(block * output->frames + frame + 1) / ramp_scale;
             samples[2 * frame] = value;
@@ -125,8 +125,32 @@ static void check_callback_boundary(Output *output)
         // the adapter's bookkeeping, not what the device plays during the gap.
         assert(ivoire_output_padding(output) == 0);
     }
-    for (unsigned index = 0; index < BUFFER_COUNT; ++index) assert(ivoire_output_wait(output));
-    assert(!ivoire_output_wait(output));
+    for (unsigned index = 0; index < BUFFER_COUNT; ++index) assert(ivoire_output_wait(output) == 1);
+    assert(ivoire_output_wait(output) == -1);
+}
+
+static void check_resume(Output *output)
+{
+    float samples[480] = {0};
+    for (int i = 0; i < 3; ++i) {
+        assert(ivoire_output_wait(output) == 1);
+        assert(ivoire_output_write(output, samples));
+    }
+    // The device misses two deadlines, then returns two buffers together.
+    for (int i = 0; i < 2; ++i) {
+        assert(ivoire_output_wait(output) == -1);
+        assert(queue.started && ivoire_output_padding(output) == 720);
+    }
+    complete(&queue, 2);
+    complete(&queue, 0);
+    for (int i = 0; i < 2; ++i) {
+        assert(ivoire_output_wait(output) == 1);
+        samples[0] += 0.25f;
+        assert(ivoire_output_write(output, samples));
+        assert(ivoire_output_padding(output) == (unsigned)(2 + i) * 240);
+    }
+    assert(!signals && queue.buffers[1].mAudioData[0] == 0);
+    assert(ivoire_output_reset(output));
 }
 
 int main(void)
@@ -134,15 +158,16 @@ int main(void)
     float samples[480] = {0.25f, -0.5f};
     Output *output = ivoire_output_open(48000, 240);
     assert(output);
+    check_resume(output);
     for (int run = 0; run < 2; ++run) {
         for (int i = 0; i < 3; ++i) {
-            assert(!queue.started && ivoire_output_wait(output));
+            assert(!queue.started && ivoire_output_wait(output) == 1);
             assert(ivoire_output_write(output, samples));
             assert(ivoire_output_padding(output) == (unsigned)(i + 1) * 240);
         }
-        assert(queue.started && !ivoire_output_wait(output));
+        assert(queue.started && ivoire_output_wait(output) == -1);
         complete(&queue, 1);
-        assert(ivoire_output_padding(output) == 480 && ivoire_output_wait(output));
+        assert(ivoire_output_padding(output) == 480 && ivoire_output_wait(output) == 1);
         samples[479] += 0.125f;
         assert(ivoire_output_write(output, samples));
         assert(!memcmp(queue.buffers[1].mAudioData, samples, sizeof samples));

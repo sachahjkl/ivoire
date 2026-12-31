@@ -74,8 +74,9 @@ int ivoire_output_wait(Output *output)
 {
     // Each write after priming consumes exactly one buffer return.
     if (!output->running) return 1;
+    // A deadline lets the worker check for shutdown without closing a paused queue.
     return dispatch_semaphore_wait(output->returned,
-        dispatch_time(DISPATCH_TIME_NOW, 250 * NSEC_PER_MSEC)) == 0;
+        dispatch_time(DISPATCH_TIME_NOW, 250 * NSEC_PER_MSEC)) == 0 ? 1 : -1;
 }
 
 int ivoire_output_reset(Output *output)
