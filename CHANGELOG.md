@@ -2,6 +2,12 @@
 
 This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and semantic versioning.
 
+## [0.3.3] - 2026-12-31 11:04
+
+### Fixed
+- **Reduce distortion on loud chords.** The stereo limiter holds its gain reduction across nearby peaks instead of reshaping each waveform cycle.
+- **Audio resumes after a temporary device stall on Mac.** Ivoire no longer closes the audio output when the device holds all buffers for 250 ms.
+
 ## [0.3.2] - 2026-12-31 10:52
 
 ### Fixed
@@ -147,6 +153,7 @@ The Songbook identifies chord studies, adaptations and written melodies. Chord s
 - **Songbook phrasing.** Search results put imported charts before short exercises. Imported changes follow the bar and meter. Shared chord tones can ring across changes. The right-hand study varies with the harmony.
 - **Space now toggles Sustain.** Tap Space again or click the switch to release the pedal. A blue line marks notes that the pedal holds.
 
+[0.3.3]: https://github.com/sachahjkl/ivoire/releases/tag/v0.3.3
 [0.3.2]: https://github.com/sachahjkl/ivoire/releases/tag/v0.3.2
 [0.3.1]: https://github.com/sachahjkl/ivoire/releases/tag/v0.3.1
 [0.3.0]: https://github.com/sachahjkl/ivoire/releases/tag/v0.3.0
