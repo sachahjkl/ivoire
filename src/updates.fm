@@ -1,7 +1,5 @@
 #module main
 
-#import "base:target"
-
 #import "std:memory"
 #import "std:os"
 #import "std:strings"
@@ -13,8 +11,6 @@
 #import "trame:setup"
 #import "trame:update"
 #import "product"
-
-PREVIEW :: target.OS == .Darwin
 
 updates: struct {
 	updater:   ^update.Updater,
@@ -40,7 +36,8 @@ updates_register :: proc(prefs: ^config.Prefs) {
 
 updates_status :: proc(_: rawptr, name: string) -> string {
 	if name != prefs_page.UPDATE_AUTO_PREF do return ""
-	if product.DEVELOPMENT || PREVIEW { return i18n.tr("Development builds cannot update themselves.") }
+	if product.DEVELOPMENT { return i18n.tr("Development builds cannot update themselves.") }
+	if update.PLATFORM == "" { return i18n.tr("Signed updates are not available on this platform.") }
 	if product.UPDATE.public_key == "" { return i18n.tr("This build has no public key for signed updates.") }
 	return ""
 }
@@ -52,14 +49,14 @@ updates_options :: proc(o: ^prefs_page.Page_Options) {
 	if o.updater == nil do return
 	o.restart = proc(user: rawptr) {
 		if update.status(updates.updater).phase != .Installed do return
-		// After replacement, /proc/self/exe points to the deleted inode.
+		// Keep the installed path before stopping the updater.
 		updates.restart = strings.clone(updates.updater.options.exe, os.heap_allocator()) or { return }
 		platform.request_close(updates.window)
 	}
 }
 
 updates_init :: proc(window: ^platform.Window, prefs: ^config.Prefs) {
-	if product.DEVELOPMENT || PREVIEW || product.UPDATE.public_key == "" do return
+	if product.DEVELOPMENT || update.PLATFORM == "" || product.UPDATE.public_key == "" do return
 	folder, _ := prefs_page.update_source(prefs)
 	updates.window, updates.prefs = window, prefs
 	updates.updater = update.updater_start({
@@ -110,7 +107,7 @@ updates_restart :: proc() {
 		updates_register(&prefs)
 		testing.expect(t, !config.bool_of(&prefs, prefs_page.UPDATE_AUTO_PREF))
 		testing.expect(t, config.set_from_string(&prefs, prefs_page.UPDATE_AUTO_PREF, "true", .User) == .None)
-		if product.DEVELOPMENT || PREVIEW || product.UPDATE.public_key == "" {
+		if product.DEVELOPMENT || update.PLATFORM == "" || product.UPDATE.public_key == "" {
 			updates_init(nil, &prefs)
 			testing.expect(t, updates.updater == nil && updates_status(nil, prefs_page.UPDATE_AUTO_PREF) != "")
 			updates_destroy()

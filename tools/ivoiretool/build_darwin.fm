@@ -54,6 +54,6 @@ build_app :: proc(trame: string, release: bool) -> bool {
 			defines     = toolbox.project_defines(project, .Darwin, linked = true),
 			link_native = true, extra_libs = {decoder, output, toolbar},
 			extra_link_flags = {"-framework", "AudioToolbox", "-framework", "CoreAudio", "-framework", "CoreMIDI",
-				"-framework", "IOKit", "-framework", "Security", "-framework", "AppKit", "-lobjc"},
+				"-framework", "IOKit", "-lobjc"},
 		}, {echo = true})
 }

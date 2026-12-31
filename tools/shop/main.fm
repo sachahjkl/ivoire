@@ -3,9 +3,11 @@
 fmt :: #import "std:format"
 #import "std:os"
 #import "std:strings"
+#import "std:testing"
 
 #import "trame:cli"
 #import "trame:fsx"
+#import "trame:release"
 #import "trame:site"
 #import "trame:toolbox"
 #import "../../src/product"
@@ -77,6 +79,22 @@ run_worker :: proc(args: []string) -> cli.Exit {
 }
 
 @(private = "file")
+mac_download_name :: proc(version: string) -> string {
+	if !release.semver_newer(product.LAST_LEGACY_MAC_RELEASE, version) do return "ivoire-macos-arm64.dmg"
+	return fmt.temp("ivoire-{}-macos-arm64.dmg", version)
+}
+
+#if #config(TEST, false) {
+	@(test)
+	mac_download_names :: proc(t: ^testing.T) {
+		testing.expect_value(t, mac_download_name("0.3.2"), "ivoire-macos-arm64.dmg")
+		testing.expect_value(t, mac_download_name("0.3.3"), "ivoire-macos-arm64.dmg")
+		testing.expect_value(t, mac_download_name("0.3.4"), "ivoire-0.3.4-macos-arm64.dmg")
+		testing.expect_value(t, mac_download_name("0.3.10"), "ivoire-0.3.10-macos-arm64.dmg")
+	}
+}
+
+@(private = "file")
 run_site :: proc(args: []string) -> cli.Exit {
 	if len(args) != 3 || args[0] != "build" {
 		_ = os.write_standard_error("Usage: site build <site> <out>\n")
@@ -87,10 +105,16 @@ run_site :: proc(args: []string) -> cli.Exit {
 	index         := fmt.temp("{}/index.html", out)
 	template, err := os.read_entire_file(index, context.temp_allocator)
 	if err != .None do return .Failed
-	home   := site.with_version(string(template), product.VERSION, "{{IVOIRE_VERSION}}")
-	credit := [][2]string {{"development_credit", DEVELOPMENT_CREDIT}}
+	mac_dmg := mac_download_name(product.VERSION)
+	home    := site.with_version(string(template), product.VERSION, "{{IVOIRE_VERSION}}")
+	home     = site.with_version(home, mac_dmg, "{{IVOIRE_MAC_DMG}}")
+	credit  := [][2]string {{"development_credit", DEVELOPMENT_CREDIT}}
 
-	for archive in ["ivoire-linux-x86_64.tar.gz", "ivoire-windows-x86_64.zip", "ivoire-macos-arm64.dmg", "ivoire-macos-arm64.dmg.sha256"] {
+	archives := [4]string {
+		"ivoire-linux-x86_64.tar.gz", "ivoire-windows-x86_64.zip", mac_dmg, fmt.temp("{}.sha256", mac_dmg),
+	}
+
+	for archive in archives {
 		if !strings.contains(home, fmt.temp("href=\"https://github.com/sachahjkl/ivoire/releases/download/v{}/{}\"", product.VERSION, archive)) {
 			_ = os.write_standard_error(fmt.temp("site: missing download for {} version {}\n", archive, product.VERSION))
 			return .Failed

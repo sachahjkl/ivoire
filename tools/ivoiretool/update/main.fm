@@ -1,11 +1,14 @@
 #module main
 
 #import "std:os"
+#import "trame:release"
 #import "trame:toolbox"
 #import "../../../src/product"
 
 main :: proc() {
 	args := os.args[1:]
+	// The signing workflow invokes this binary directly with the public command prefix.
+	if len(args) > 0 && args[0] == "update" { args = args[1:] }
 	if len(args) == 5 && args[0] == "manifest" {
 		if args[2] != product.VERSION || args[3] != product.UPDATE_CHANNEL || product.UPDATE.public_key == "" {
 			_ = os.write_standard_error("update: check VERSION, UPDATE_CHANNEL and UPDATE.public_key in src/product/product.fm\n")
@@ -14,6 +17,19 @@ main :: proc() {
 		if toolbox.update_command(product.UPDATE, args) != .Done { os.exit(1) }
 		// The signer must match the key embedded in the distributed program.
 		args = {"verify", args[4], product.UPDATE_CHANNEL}
+	}
+	if len(args) == 5 && args[0] == "manifest-dmg" {
+		if args[2] != product.VERSION || args[3] != product.UPDATE_CHANNEL || product.UPDATE.public_key == "" {
+			_ = os.write_standard_error("update: check VERSION, UPDATE_CHANNEL and UPDATE.public_key in src/product/product.fm\n")
+			os.exit(1)
+		}
+		if !release.semver_newer(product.LAST_LEGACY_MAC_RELEASE, args[2]) {
+			_ = os.write_standard_error("update: macOS manifests require a version after " + product.LAST_LEGACY_MAC_RELEASE + "\n")
+			os.exit(1)
+		}
+		if toolbox.update_command(product.UPDATE, args) != .Done { os.exit(1) }
+		// Check the signature and the exact DMG with the distribution key.
+		args = {"verify-dmg", args[4], args[1], args[2], args[3]}
 	}
 	if toolbox.update_command(product.UPDATE, args) != .Done { os.exit(1) }
 }

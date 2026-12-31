@@ -1,0 +1,63 @@
+name: Prepare the signed macOS update
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: New release version (X.Y.Z), as in src/product/product.fm
+        type: string
+        required: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  prepare:
+    if: github.repository == 'sachahjkl/ivoire' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: release
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: lock
+        run: jq -er '"trame=" + .nodes[.nodes[.root].inputs.trame].locked.rev' flake.lock >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: sachahjkl/trame
+          ref: ${{ steps.lock.outputs.trame }}
+          path: ext/trame
+          persist-credentials: false
+      - uses: sachahjkl/deployment-actions/.github/actions/setup-nix@942e4fcca1f1b13e99c3338903e95fa75ddec9b1
+      - name: Build the update tool
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          formula="$(nix build --no-link --print-out-paths --inputs-from . formula#default)/bin"
+          "$formula/formula" build --emit obj --collection trame=ext/trame/src --collection vendor=ext/trame/vendor \
+            tools/ivoiretool/update -o build/ivoiretool.o
+          cc -no-pie build/ivoiretool.o -lm -ldl -lpthread -o build/ivoiretool
+      - uses: ./ext/trame/.github/actions/prepare-macos-download
+        id: macos
+        with:
+          name: Ivoire
+          version: ${{ inputs.version }}
+          commit: ${{ github.sha }}
+          branch: main
+          artifact: ivoire-darwin-arm64-dmg
+      - uses: ./ext/trame/.github/actions/sign-macos-update
+        with:
+          tool: ./build/ivoiretool
+          directory: ${{ steps.macos.outputs.directory }}
+          version: ${{ inputs.version }}
+          channel: stable
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ivoire-macos-update-${{ inputs.version }}
+          path: ${{ steps.macos.outputs.directory }}/
+          if-no-files-found: error
+          compression-level: 0

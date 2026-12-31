@@ -8,7 +8,8 @@ Download [Ivoire](https://ivoire.froment.software/#atelier) for Apple Silicon, L
 
 On Apple Silicon, use macOS 13 or later. Open the DMG and drag Ivoire to Applications.
 Apple has not notarized this locally signed app. macOS can block the first launch.
-To update Ivoire, download the latest DMG and replace the app.
+If **Settings → Updates** offers a signed update, install it there and restart Ivoire.
+If the option is not available, download the latest DMG and replace the app.
 
 Linux and Windows require x86-64.
 Extract the archive before you start Ivoire. Keep the Windows runtime files next to `ivoire.exe`.

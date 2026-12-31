@@ -241,6 +241,10 @@ reopened frame must retain the exact widths of the controls already measured.
 Trame owns licence verification and storage. Keep signed updates in Settings.
 Never replace a package managed by Nix. Trust only signed releases for
 the matching product and platform. Keep development builds outside automatic installs.
+On Apple Silicon, delegate bundle replacement to Trame. Use the same update key and stable channel as the other platforms.
+An installed update is ready at the next launch. After shutdown, pass the installed executable to Trame's `setup.launch`.
+Trame resolves the enclosing bundle and opens it through Launch Services.
+Automatic checks never install it. Do not mix the direct update channel with App Store entitlements.
 
 For a future Mac App Store build, use Trame's `store_access` reader with the numeric app ID and
 non-consumable product ID from App Store Connect. Keep the bundle ID `software.froment.ivoire`.

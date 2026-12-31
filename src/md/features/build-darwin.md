@@ -6,7 +6,9 @@ Trame owns the Metal link. Ivoire links its AudioQueue adapter and the audio and
 Test the queue with simulated buffer returns before linking the application. This keeps the test independent of the runner's audio hardware.
 Only the release build enforces the trial.
 Publish the verified Apple Silicon DMG with a separate SHA-256 checksum. Disclose the local signature before download.
-Keep Mac updates manual until a signed macOS update manifest exists.
+Keep the tested DMG bytes for the checksum, signed update and tagged download.
+Use the version in the DMG name for signed releases. Keep published tag assets at their original URLs.
+Keep manual installation available alongside signed updates.
 The version query must run before device discovery and window creation.
 Offscreen tests use the Metal device because macOS has no software Metal adapter.
 
