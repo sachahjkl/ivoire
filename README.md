@@ -4,7 +4,13 @@ Play piano, practise songs and record a take.
 
 ## Run
 
-Download [Ivoire](https://ivoire.froment.software/#atelier) for Linux or Windows x86-64.
+Download [Ivoire](https://ivoire.froment.software/#atelier) for Apple Silicon, Linux or Windows.
+
+On Apple Silicon, use macOS 13 or later. Open the DMG and drag Ivoire to Applications.
+Apple has not notarized this locally signed app. macOS can block the first launch.
+To update Ivoire, download the latest DMG and replace the app.
+
+Linux and Windows require x86-64.
 Extract the archive before you start Ivoire. Keep the Windows runtime files next to `ivoire.exe`.
 Linux needs Vulkan and a PulseAudio server or PipeWire with PulseAudio support.
 On Linux with Nix, run the following commands from the repository:
@@ -174,7 +180,7 @@ The Yamaha C5 uses [Accurate Salamander 6.3](https://www.ir.isas.jaxa.jp/~cyamau
 See the [CC BY 3.0 license and edits](src/assets/Salamander-LICENSE.txt).
 Play lower on a key or increase MIDI velocity for a harder attack.
 On Linux and Windows, keep `ivoire-steinway.ivp` beside the executable.
-On Apple Silicon, the development app includes the bank in `Contents/Resources`.
+On Apple Silicon, the app includes the bank in `Contents/Resources`.
 Run `ivoire --version` to check the version without opening the piano.
 Ivoire keeps the FLAC attacks in memory and decodes the rest during playback.
 To rebuild the banks, set `IVOIRE_BANK` and `IVOIRE_VCSL` to the original IVP1 and IVP2 files.

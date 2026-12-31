@@ -87,8 +87,8 @@ run_site :: proc(args: []string) -> cli.Exit {
 	if err != .None do return .Failed
 	home := site.with_version(string(template), product.VERSION, "{{IVOIRE_VERSION}}")
 
-	for archive in ["ivoire-linux-x86_64.tar.gz", "ivoire-windows-x86_64.zip"] {
-		if !strings.contains(home, fmt.temp("/releases/download/v{}/{}", product.VERSION, archive)) {
+	for archive in ["ivoire-linux-x86_64.tar.gz", "ivoire-windows-x86_64.zip", "ivoire-macos-arm64.dmg", "ivoire-macos-arm64.dmg.sha256"] {
+		if !strings.contains(home, fmt.temp("href=\"https://github.com/sachahjkl/ivoire/releases/download/v{}/{}\"", product.VERSION, archive)) {
 			_ = os.write_standard_error(fmt.temp("site: missing download for {} version {}\n", archive, product.VERSION))
 			return .Failed
 		}

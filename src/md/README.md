@@ -315,8 +315,8 @@ per transition. Keep the mechanism out of the electric instruments. Shape
 the accompaniment with the phrase and lift the pedal before a rest or a
 change of harmony. Keep written attacks and the practice click on the grid.
 
-The download page and both archive URLs use the product version. Publish the generated page
-to the separate Pages repository only after both archives pass verification. A failed release
+The download page, three packages and Mac checksum use the product version. Publish the generated page
+to the separate Pages repository only after all downloads pass verification. A failed release
 must leave the previous downloads available.
 
 ## File Index
