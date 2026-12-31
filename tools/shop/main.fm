@@ -35,6 +35,8 @@ SHOP :: site.Shop {
 
 HINT :: "Open Settings in Ivoire. Select License and choose this file."
 
+DEVELOPMENT_CREDIT :: `<span class="development-credit">Developed in France <svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true" focusable="false"><path fill="#000091" d="M0 0h6v12H0z"/><path fill="#fff" d="M6 0h6v12H6z"/><path fill="#e1000f" d="M12 0h6v12h-6z"/></svg></span>`
+
 COMMAND :: toolbox.Command {
 	name  = "site",
 	usage = "build <site> <out>: generate the shop pages",
@@ -85,7 +87,8 @@ run_site :: proc(args: []string) -> cli.Exit {
 	index         := fmt.temp("{}/index.html", out)
 	template, err := os.read_entire_file(index, context.temp_allocator)
 	if err != .None do return .Failed
-	home := site.with_version(string(template), product.VERSION, "{{IVOIRE_VERSION}}")
+	home   := site.with_version(string(template), product.VERSION, "{{IVOIRE_VERSION}}")
+	credit := [][2]string {{"development_credit", DEVELOPMENT_CREDIT}}
 
 	for archive in ["ivoire-linux-x86_64.tar.gz", "ivoire-windows-x86_64.zip", "ivoire-macos-arm64.dmg", "ivoire-macos-arm64.dmg.sha256"] {
 		if !strings.contains(home, fmt.temp("href=\"https://github.com/sachahjkl/ivoire/releases/download/v{}/{}\"", product.VERSION, archive)) {
@@ -94,19 +97,34 @@ run_site :: proc(args: []string) -> cli.Exit {
 		}
 	}
 
-	if !site.write_text(index, home) do return .Failed
+	if !site.write_text(index, site.fill_placeholders(home, credit)) do return .Failed
+	checkout_path := fmt.temp("{}/checkout/index.html", out)
+	checkout, checkout_err := os.read_entire_file(checkout_path, context.temp_allocator)
+	if checkout_err != .None do return .Failed
+	if !site.write_text(checkout_path, site.fill_placeholders(string(checkout), credit)) do return .Failed
+
 	shop     := SHOP
 	licence  := product.LICENCE
 	shop.name = licence.title
 	shop.extension = licence.file_extension
 
+	seller_link  := fmt.temp(`<a href="{}">{}</a>`, shop.seller.url, shop.seller.name)
+	footer_end   := fmt.temp("{}\n    </nav>", seller_link)
+	footer_brand := fmt.temp("<div class=\"footer-maker\">\n        {}\n        {}\n      </div>\n    </nav>", seller_link, DEVELOPMENT_CREDIT)
+
 	for page in site.licence_pages(shop) {
+		before, after, found := strings.cut(page.text, footer_end)
+		if !found {
+			_ = os.write_standard_error(fmt.temp("site: missing seller link in footer of {}\n", page.path))
+			return .Failed
+		}
+		text, _ := strings.concatenate([]string {before, footer_brand, after}, context.temp_allocator)
 		path, _ := strings.concatenate([]string {out, "/", page.path}, context.temp_allocator)
 		if !fsx.make_dirs(path[:strings.last_index_byte(path, '/')]) {
 			_ = os.write_standard_error("site: cannot create the page folder\n")
 			return .Failed
 		}
-		if !site.write_text(path, page.text) do return .Failed
+		if !site.write_text(path, text) do return .Failed
 	}
 
 	return .Done

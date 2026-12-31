@@ -11,6 +11,7 @@
     main { max-width: 38rem; margin: 15vh auto; padding: 2rem; }
     main h1 { font-size: 2.5rem; }
     main p { margin: 1.5rem 0; color: var(--muted); }
+    footer { max-width: 38rem; }
   </style>
 </head>
 <body>
@@ -19,6 +20,12 @@
     <p id="status" role="status">Open the payment link for your Ivoire order.</p>
     <a href="../pricing/">License details</a>
   </main>
+  <footer class="footer spread">
+    <div class="footer-maker">
+      <a href="https://froment.software">Froment Software</a>
+      {{development_credit}}
+    </div>
+  </footer>
   <script>
     const transaction = new URLSearchParams(location.search).get("_ptxn");
     const message = document.getElementById("status");

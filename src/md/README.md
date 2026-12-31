@@ -184,6 +184,9 @@ A tag build must never replace a release asset, even when the source revision ma
 The Ivoire Worker issues and delivers the licence. Keep the receipt page available if sales
 pause after a payment. The desktop never handles payment data.
 
+Place the development credit next to the Froment Software name on every site page.
+Draw the decorative flag as SVG so it stays visible without flag emoji support.
+
 The shared Paddle account has one default payment link for several products.
 Resume an existing Ivoire transaction on the Ivoire domain so completion returns
 to the right licence service. Never start a new order from the resume page.
