@@ -2,6 +2,11 @@
 
 This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and semantic versioning.
 
+## [0.3.2] - 2026-12-31 10:52
+
+### Fixed
+- **Keep Settings open when changing themes or zooming in.** Ivoire no longer quits when you select a theme or zoom in until the sidebar folds.
+
 ## [0.3.1] - 2026-12-31 10:07
 
 ### Added
@@ -142,6 +147,7 @@ The Songbook identifies chord studies, adaptations and written melodies. Chord s
 - **Songbook phrasing.** Search results put imported charts before short exercises. Imported changes follow the bar and meter. Shared chord tones can ring across changes. The right-hand study varies with the harmony.
 - **Space now toggles Sustain.** Tap Space again or click the switch to release the pedal. A blue line marks notes that the pedal holds.
 
+[0.3.2]: https://github.com/sachahjkl/ivoire/releases/tag/v0.3.2
 [0.3.1]: https://github.com/sachahjkl/ivoire/releases/tag/v0.3.1
 [0.3.0]: https://github.com/sachahjkl/ivoire/releases/tag/v0.3.0
 [0.2.1]: https://github.com/sachahjkl/ivoire/releases/tag/v0.2.1

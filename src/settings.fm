@@ -506,8 +506,28 @@ test_appearance_save :: proc(s: ^Settings, path: string) -> bool {
 	config.user_writer_save(&s.writer, &s.prefs)
 	render_piano(WINDOW_SIZE, layout, false, settings_events = {{kind = .Key_Press, key = .Equal, mods = {.Ctrl}}})
 	if serial == s.theme.serial || ui.zoom(&s.state) <= 1 do return false
+	// Twelve default steps reach 300%. Continue past the limit to check clamping.
+	zoom_steps :: 14
+
+	for _ in 0..<zoom_steps {
+		render_piano(MINIMUM_SIZE, layout_for(MINIMUM_SIZE), false, settings_events = {{kind = .Key_Press, key = .Equal, mods = {.Ctrl}}})
+	}
+
+	if ui.zoom(&s.state) != ui.ZOOM_MAX do return false
+	if config.string_of(&s.prefs, prefs_page.SIDEBAR_FOLD_PREF) != "folded narrow" do return false
 	prefs_page.show(&s.page, &s.prefs, {pages = SETTINGS_PAGES[:]}, "general")
 	render_piano(WINDOW_SIZE, layout, false, settings_events = {{kind = .Key_Press, key = .Escape}})
+	config.reset(&s.prefs, ZOOM_PREF)
+
+	for _ in 0..<zoom_steps {
+		if !route_zoom(&s.state, { kind = .Key_Press, key = .Equal, mods = { .Ctrl } }, WINDOW_SIZE) do return false
+		z := ui.zoom(&s.state)
+		config.set_float(&s.prefs, ZOOM_PREF, f64(z))
+		pixels := MINIMUM_SIZE * 2
+		render_piano(pixels, layout_for(pixels, 2, z), false)
+	}
+
+	if ui.zoom(&s.state) != ui.ZOOM_MAX do return false
 	config.reset(&s.prefs, ZOOM_PREF)
 
 	for name in ["Champagne", "Silver", "Champagne"] {

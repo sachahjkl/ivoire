@@ -30,3 +30,4 @@ Outside a build, apply the change immediately so the piano sees the new zoom bef
 Exercise theme and zoom changes with a temporary preferences file on the isolated runner.
 The in-memory profile skips the writer that runs after a player changes either setting.
 Click a theme card during a Settings build. A direct preference change skips the input and layout work.
+Exercise the full zoom range in a small Settings window and on a high-density piano surface.
