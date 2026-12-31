@@ -78,13 +78,19 @@ route_zoom :: proc(state: ^ui.State, event: platform.Event, pixels: [2]int, visi
 }
 
 render_piano :: proc(pixels: [2]int, layout: Layout, vsync: bool,
-	maximized: bool = false, title_pressed: Maybe(platform.Caption_Button) = nil) {
-	defer memory.free_all(context.temp_allocator)
+	maximized: bool = false, title_pressed: Maybe(platform.Caption_Button) = nil, settings_events: []platform.Event = nil) {
 	render.resize(&surface.renderer, pixels)
+	paint_frame(pixels, layout, vsync, maximized, title_pressed, settings_events = settings_events)
+}
+
+paint_frame :: proc(pixels: [2]int, layout: Layout, vsync, maximized: bool, title_pressed: Maybe(platform.Caption_Button),
+	settings_events: []platform.Event = nil, settings_built: bool = false) {
+	defer memory.free_all(context.temp_allocator)
 	draw.begin_frame(&surface.drawing, {f32(pixels.x), f32(pixels.y)})
 	render.frame_begin(&surface.renderer, {0, 0, 0, 1})
 	if p.screen != .Piano {
-		paint_settings(pixels)
+		if !settings_built { build_settings(pixels, settings_events) }
+		ui.draw_tree(&settings.state, &surface.drawing)
 	} else {
 		// The piano replaces the frame that Trame uses for partial redraw.
 		draw.damage_memory_reset(&settings.state.damage)
@@ -132,6 +138,10 @@ window_loop :: proc(window: ^platform.Window) {
 	last_size: [2]int
 	last_zoom: f32
 	next_frame := now_ms()
+	#if build_target.OS == .Darwin {
+		drawable_wait: Drawable_Wait
+		last_exposure: Window_Exposure
+	}
 
 	for !platform.is_closed(window) {
 		events := platform.poll_events(window, false)
@@ -150,18 +160,18 @@ window_loop :: proc(window: ^platform.Window) {
 			set_title_regions(window, layout)
 			chrome_layout = layout
 		}
-		settings_open   = p.screen != .Piano
-		settings.events = nil
+		settings_open = p.screen != .Piano
+		settings_events: []platform.Event
 
 		for event, index in events {
 			if p.screen != .Piano {
-				settings.events = events[index:]
+				settings_events = events[index:]
 				next_frame      = 0
 				break
 			}
 			if route_screen(event) {
 				next_frame = 0
-				break
+				#if build_target.OS == .Darwin { continue } else { break }
 			}
 			if event.kind == .Drop {
 				drop_export(window)
@@ -290,18 +300,52 @@ window_loop :: proc(window: ^platform.Window) {
 		if p.menu && book.submit { navigate_book(.Return) }
 		tick(now)
 		#if build_target.OS == .Darwin {
-			update_native_toolbar(native_toolbar)
+			settings_built := p.screen != .Piano && len(settings_events) > 0
+			if settings_built {
+				build_settings(window.size.x > 0 && window.size.y > 0 ?window.size: pixels, settings_events)
+			}
 		}
 		repaint := platform.take_paint_request(window)
-		if repaint || now >= next_frame {
-			if window.size.x > 0 && window.size.y > 0 && !platform.is_minimized(window) {
-				render_piano(window.size, layout_for(window.size, window.dpi_scale, zoom), true,
-					platform.is_maximized(window), title_pressed)
+		visible := window.size.x > 0 && window.size.y > 0 && !platform.is_minimized(window)
+		#if build_target.OS == .Darwin {
+			exposure := Window_Exposure.Visible
+			if !visible || !platform.is_window_visible(window) {
+				exposure = .Hidden
+			} else if platform.is_window_occluded(window) {
+				exposure = .Covered
 			}
-			interval := FRAME_INTERVAL_MS
-			if hz := settings.pacer.choices.target_hz; hz > 0 { interval = int(math.round(1000 / hz)) }
-			if settings.pacer.cadence.uncapped { interval = 0 }
-			next_frame = now + interval
+			visible = exposure == .Visible
+			exposure_changed := last_exposure != exposure
+			last_exposure     = exposure
+			woken := platform.take_wake(window)
+			// A screen or backing scale change can request paint at the same pixel size.
+			if repaint || exposure_changed { next_frame = 0 }
+			if !visible {
+				if repaint || exposure_changed || (woken && drawable_wait.awaiting_wake) {
+					// Retire stale requests without asking Metal for a replacement.
+					ready, retry_ms := render.window_frame_ready(&surface.renderer, window, request = false)
+					drawable_wait    = drawable_wait_after(now_ms(), ready, retry_ms)
+				}
+			} else if now >= next_frame && drawable_can_try(drawable_wait, now, woken || repaint || exposure_changed) {
+				render.resize(&surface.renderer, window.size)
+				ready, retry_ms := render.window_frame_ready(&surface.renderer, window)
+				drawable_wait    = drawable_wait_after(now_ms(), ready, retry_ms)
+				if ready {
+					if p.screen != .Piano && !settings_built { build_settings(window.size, nil) }
+					paint_frame(window.size, layout_for(window.size, window.dpi_scale, ui.zoom(zoom_state)), true,
+						platform.is_maximized(window), title_pressed, settings_built = true)
+					next_frame = now + frame_interval()
+				}
+			}
+			update_native_toolbar(native_toolbar)
+		} else {
+			if repaint || now >= next_frame {
+				if visible {
+					render_piano(window.size, layout_for(window.size, window.dpi_scale, zoom), true,
+						platform.is_maximized(window), title_pressed, settings_events)
+				}
+				next_frame = now + frame_interval()
+			}
 		}
 		if p.screen == .Piano {
 			search_sync_cursor()
@@ -310,8 +354,18 @@ window_loop :: proc(window: ^platform.Window) {
 			search.cursor = cursor
 		}
 		memory.free_all(context.temp_allocator)
-		platform.wait_event(window, clamp(next_frame - now_ms(), 1, 4))
+		#if build_target.OS == .Darwin {
+			platform.wait_event(window, drawable_wait_ms(drawable_wait, now_ms(), next_frame, visible))
+		} else {
+			platform.wait_event(window, clamp(next_frame - now_ms(), 1, 4))
+		}
 	}
+}
+
+frame_interval :: proc() -> int {
+	if settings.pacer.cadence.uncapped do return 0
+	if hz := settings.pacer.choices.target_hz; hz > 0 do return int(math.round(1000 / hz))
+	return FRAME_INTERVAL_MS
 }
 
 render_offscreen :: proc(path: string, size: [2]int = WINDOW_SIZE, scale: f32 = 1) -> bool {
@@ -415,6 +469,10 @@ run :: proc(options: Options) -> bool {
 
 	if headless {
 		if options.test {
+			if !test_drawable_wait() {
+				_ = os.write_standard_error("Ivoire: drawable wait check failed.\n")
+				return false
+			}
 			layout  := layout_for(MINIMUM_SIZE)
 			p.lesson = 2
 			p.shift  = -1

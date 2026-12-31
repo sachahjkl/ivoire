@@ -70,7 +70,6 @@ Settings :: struct {
 	note_names:        bool,
 	last_frame:        int,
 	ready, focus_key, show_licence, write_failed: bool,
-	events: []platform.Event,
 }
 
 settings: Settings
@@ -350,7 +349,7 @@ settings_boxes :: proc(s: ^Settings) {
 	prefs_page.build(&s.page, &s.prefs, o)
 }
 
-paint_settings :: proc(pixels: [2]int) {
+build_settings :: proc(pixels: [2]int, events: []platform.Event) {
 	s        := &settings
 	hit_count = 0
 	dpi      := s.window != nil ?s.window.dpi_scale: f32(1)
@@ -360,13 +359,12 @@ paint_settings :: proc(pixels: [2]int) {
 	s.last_frame = now
 	ui.build_frame(&s.state, {
 			window_size = {f32(pixels.x), f32(pixels.y)}, window = s.window,
-			events = s.events, .dt, dpi_scale = dpi, time_ms = f64(now),
+			.events, .dt, dpi_scale = dpi, time_ms = f64(now),
 			base = {font = surface.face, font_size = s.font_size, text_pad = 4},
 			clipboard_set = ui.window_clipboard_set, animations = !headless && platform.os_animations_enabled(),
 			inactive = s.window != nil && !s.window.focused,
 		}, s, settings_boxes)
 	if before != ui.zoom(&s.state) { config.set_float(&s.prefs, ZOOM_PREF, f64(ui.zoom(&s.state))) }
-	ui.draw_tree(&s.state, &surface.drawing)
 }
 
 test_licence_desk :: proc(s: ^Settings, layout: Layout) {
@@ -391,31 +389,29 @@ test_licence_desk :: proc(s: ^Settings, layout: Layout) {
 	}
 
 	assert(.Disabled in ui.box_find(&s.state, "licence_register").flags)
-	s.events = {{kind = .Key_Press, key = .Tab}}
-	render_piano(MINIMUM_SIZE, layout, false)
+	render_piano(MINIMUM_SIZE, layout, false, settings_events = {{kind = .Key_Press, key = .Tab}})
 	assert(ui.focus_key_of(&s.state) == ui.box_find(&s.state, "licence_file").key)
-	s.events = {{kind = .Key_Press, key = .Tab, mods = {.Shift}}}
-	render_piano(MINIMUM_SIZE, layout, false)
+	render_piano(MINIMUM_SIZE, layout, false, settings_events = {{kind = .Key_Press, key = .Tab, mods = {.Shift}}})
 	assert(ui.focus_key_of(&s.state) == ui.box_find(&s.state, "licence_key").key)
-	s.events = {{kind = .Text, text = 'x'}}
-	render_piano(MINIMUM_SIZE, layout, false)
+	build_settings(MINIMUM_SIZE, {{kind = .Text, text = 'x'}})
 	assert(ui.line_edit_string(&s.licence.key) == "x")
-	s.events = {{kind = .Key_Press, key = .Return}}
-	render_piano(MINIMUM_SIZE, layout, false)
-	s.events = nil
+	build_settings(MINIMUM_SIZE, {{kind = .Text, text = 'y'}})
+	assert(ui.line_edit_string(&s.licence.key) == "xy")
+	build_settings(MINIMUM_SIZE, nil)
+	paint_frame(MINIMUM_SIZE, layout, false, false, nil, settings_built = true)
+	assert(ui.line_edit_string(&s.licence.key) == "xy")
+	render_piano(MINIMUM_SIZE, layout, false, settings_events = {{kind = .Key_Press, key = .Backspace}})
+	assert(ui.line_edit_string(&s.licence.key) == "x")
+	render_piano(MINIMUM_SIZE, layout, false, settings_events = {{kind = .Key_Press, key = .Return}})
 	wait_for_licence(s)
 	assert(s.licence.problem != "" && !prefs_page.licence_registered(&s.licence))
 	render_piano(MINIMUM_SIZE, layout, false)
-	s.events = {{kind = .Key_Press, key = .Escape}}
-	render_piano(MINIMUM_SIZE, layout, false)
-	s.events = nil
+	render_piano(MINIMUM_SIZE, layout, false, settings_events = {{kind = .Key_Press, key = .Escape}})
 	assert(p.screen == .Piano && ui.line_edit_string(&s.licence.key) == "")
 	assert(route_screen({kind = .Key_Press, key = .L, mods = {.Ctrl}}))
 	assert(p.screen == .Licence)
 	render_piano(MINIMUM_SIZE, layout, false)
-	s.events = {{kind = .Key_Press, key = .L, mods = {.Ctrl}}}
-	render_piano(MINIMUM_SIZE, layout, false)
-	s.events = nil
+	render_piano(MINIMUM_SIZE, layout, false, settings_events = {{kind = .Key_Press, key = .L, mods = {.Ctrl}}})
 	assert(p.screen == .Piano)
 }
 
@@ -473,9 +469,7 @@ test_settings :: proc() -> bool {
 	if !test_settings_reopen() do return false
 	activate(.Language, 0)
 	if !p.in_french || i18n.tr("Settings") != "Réglages" do return false
-	s.events = {{kind = .Key_Press, key = .Comma, mods = {.Ctrl}}}
-	render_piano(MINIMUM_SIZE, layout, false)
-	s.events = nil
+	render_piano(MINIMUM_SIZE, layout, false, settings_events = {{kind = .Key_Press, key = .Comma, mods = {.Ctrl}}})
 	if p.screen != .Piano do return false
 	test_licence_desk(s, layout)
 	activate(.Licence, 0)
@@ -491,9 +485,7 @@ test_settings :: proc() -> bool {
 	} else {
 		if !ui.licence_card_look(&s.state, "licence_card").found do return false
 	}
-	s.events = {{kind = .Key_Press, key = .Escape}}
-	render_piano(MINIMUM_SIZE, layout, false)
-	s.events = nil
+	render_piano(MINIMUM_SIZE, layout, false, settings_events = {{kind = .Key_Press, key = .Escape}})
 	return p.screen == .Piano
 }
 
@@ -516,9 +508,7 @@ test_settings_reopen :: proc() -> bool {
 		font.slug_atlas_wait(&surface.fonts)
 	}
 
-	s.events = {{kind = .Key_Press, key = .Escape}}
-	render_piano(WINDOW_SIZE, layout, false)
-	s.events = nil
+	render_piano(WINDOW_SIZE, layout, false, settings_events = {{kind = .Key_Press, key = .Escape}})
 	if p.screen != .Piano do return false
 	render_piano(WINDOW_SIZE, layout, false)
 	// A completed width job for other text must not invalidate exact control widths.

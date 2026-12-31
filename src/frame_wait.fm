@@ -1,0 +1,45 @@
+#module main
+
+Window_Exposure :: enum { Hidden, Covered, Visible }
+
+Drawable_Wait :: struct {
+	awaiting_wake: bool,
+	retry_at:      int,
+}
+
+drawable_can_try :: proc(wait: Drawable_Wait, now: int, notified: bool) -> bool {
+	if wait.awaiting_wake do return notified
+	return now >= wait.retry_at
+}
+
+drawable_wait_after :: proc(now: int, ready: bool, retry_ms: int) -> Drawable_Wait {
+	if ready || retry_ms == 0 do return {}
+	if retry_ms < 0 do return { awaiting_wake = true }
+	return {retry_at = now + retry_ms}
+}
+
+// MIDI and transport still need service while a drawable is unavailable.
+drawable_wait_ms :: proc(wait: Drawable_Wait, now, next_frame: int, visible: bool) -> int {
+	if !visible || wait.awaiting_wake do return 4
+	return clamp(max(next_frame, wait.retry_at) - now, 1, 4)
+}
+
+test_drawable_wait :: proc() -> bool {
+	now := 100
+	wait: Drawable_Wait
+	if !drawable_can_try(wait, now, false) do return false
+	wait = drawable_wait_after(now, false, -1)
+	if drawable_wait_ms(wait, now, 0, true) != 4 do return false
+	if drawable_can_try(wait, now + 4, false) do return false
+	if !drawable_can_try(wait, now + 4, true) do return false
+	wait = drawable_wait_after(now + 4, false, 32)
+	if drawable_wait_ms(wait, now + 8, 0, true) != 4 do return false
+	if drawable_can_try(wait, now + 8, true) do return false
+	if drawable_wait_ms(wait, now + 34, 0, true) != 2 do return false
+	if drawable_wait_ms(wait, now + 34, 0, false) != 4 do return false
+	if !drawable_can_try(wait, now + 36, false) do return false
+	wait = drawable_wait_after(now + 36, false, 0)
+	if !drawable_can_try(wait, now + 36, false) do return false
+	wait = drawable_wait_after(now + 36, true, 0)
+	return drawable_wait_ms(wait, now + 50, now + 52, true) == 2
+}

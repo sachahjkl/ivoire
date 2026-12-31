@@ -50,6 +50,12 @@ Keep practice controls next to the keyboard. Leave language and key mapping in S
 Use the same hit regions for scrolling, dragging, and playing in both layouts.
 On the Mac sliders, a press on the track sets an absolute value. Dragging the number makes fine adjustments.
 Keep the macOS window outside the title bar preference binding. Applying a saved value after startup can put the buttons back over the piano.
+On macOS, keep a picture due until Metal has a drawable. Keep input, MIDI and transport independent of presentation.
+Check an outstanding drawable after a window wake or a native paint request. A screen or backing scale change requests a paint even at the same pixel size.
+If Metal returns a retry delay, wait until that deadline. The 4 ms input service deadline does not check the renderer.
+Suspend drawing when the window is hidden, minimized or occluded. Check passively to retire requests that no longer match the window.
+A covered window can still own one valid drawable. Do not start another request until the window is uncovered.
+On reveal, draw the latest state.
 On Linux and Windows, the center of the integrated header moves the window. Instrument controls must never begin a window drag.
 Use the same layout for pointer coordinates and window controls at every scale.
 Space and the sustain switch operate the same latch. Ignore repeats and releases. Keep pedal resonance
