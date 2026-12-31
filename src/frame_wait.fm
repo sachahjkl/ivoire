@@ -18,28 +18,38 @@ drawable_wait_after :: proc(now: int, ready: bool, retry_ms: int) -> Drawable_Wa
 	return {retry_at = now + retry_ms}
 }
 
-// MIDI and transport still need service while a drawable is unavailable.
+// Keep the piano's 250 Hz MIDI and transport polling rate during a Metal stall.
+PIANO_POLL_MS :: 4
+
 drawable_wait_ms :: proc(wait: Drawable_Wait, now, next_frame: int, visible: bool) -> int {
-	if !visible || wait.awaiting_wake do return 4
-	return clamp(max(next_frame, wait.retry_at) - now, 1, 4)
+	if !visible || wait.awaiting_wake do return PIANO_POLL_MS
+	// A zero timeout waits indefinitely, even when the next frame is due.
+	return clamp(max(next_frame, wait.retry_at) - now, 1, PIANO_POLL_MS)
 }
 
 test_drawable_wait :: proc() -> bool {
-	now := 100
+	// Start after the zero sentinel. Leave a partial poll interval before the retry.
+	START_MS :: PIANO_POLL_MS
+	RETRY_MS :: 2 * PIANO_POLL_MS
+	PARTIAL_MS :: PIANO_POLL_MS / 2
+	now := START_MS
 	wait: Drawable_Wait
 	if !drawable_can_try(wait, now, false) do return false
 	wait = drawable_wait_after(now, false, -1)
-	if drawable_wait_ms(wait, now, 0, true) != 4 do return false
-	if drawable_can_try(wait, now + 4, false) do return false
-	if !drawable_can_try(wait, now + 4, true) do return false
-	wait = drawable_wait_after(now + 4, false, 32)
-	if drawable_wait_ms(wait, now + 8, 0, true) != 4 do return false
-	if drawable_can_try(wait, now + 8, true) do return false
-	if drawable_wait_ms(wait, now + 34, 0, true) != 2 do return false
-	if drawable_wait_ms(wait, now + 34, 0, false) != 4 do return false
-	if !drawable_can_try(wait, now + 36, false) do return false
-	wait = drawable_wait_after(now + 36, false, 0)
-	if !drawable_can_try(wait, now + 36, false) do return false
-	wait = drawable_wait_after(now + 36, true, 0)
-	return drawable_wait_ms(wait, now + 50, now + 52, true) == 2
+	if drawable_wait_ms(wait, now, 0, true) != PIANO_POLL_MS do return false
+	now += PIANO_POLL_MS
+	if drawable_can_try(wait, now, false) do return false
+	if !drawable_can_try(wait, now, true) do return false
+	wait      = drawable_wait_after(now, false, RETRY_MS)
+	deadline := now + RETRY_MS
+	if drawable_wait_ms(wait, now, 0, true) != PIANO_POLL_MS do return false
+	now = deadline - PARTIAL_MS
+	if drawable_can_try(wait, now, true) do return false
+	if drawable_wait_ms(wait, now, 0, true) != PARTIAL_MS do return false
+	if drawable_wait_ms(wait, now, 0, false) != PIANO_POLL_MS do return false
+	if !drawable_can_try(wait, deadline, false) do return false
+	wait = drawable_wait_after(deadline, false, 0)
+	if !drawable_can_try(wait, deadline, false) do return false
+	wait = drawable_wait_after(deadline, true, 0)
+	return drawable_wait_ms(wait, deadline, deadline + PARTIAL_MS, true) == PARTIAL_MS
 }
