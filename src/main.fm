@@ -86,10 +86,22 @@ render_piano :: proc(pixels: [2]int, layout: Layout, vsync: bool,
 paint_frame :: proc(pixels: [2]int, layout: Layout, vsync, maximized: bool, title_pressed: Maybe(platform.Caption_Button),
 	settings_events: []platform.Event = nil, settings_built: bool = false) {
 	defer memory.free_all(context.temp_allocator)
+	settings_frame := p.screen != .Piano
+	clear := [4]f32 {0, 0, 0, 1}
+	#if build_target.OS == .Darwin {
+		if settings_frame {
+			if !settings_built { build_settings(pixels, settings_events) }
+			// Trame uses the page colour as its text backdrop but does not paint it.
+			background := ui.theme_lookup(&settings.theme, nil, "background")
+			clear       = {background.r, background.g, background.b, 1}
+		}
+	}
 	draw.begin_frame(&surface.drawing, {f32(pixels.x), f32(pixels.y)})
-	render.frame_begin(&surface.renderer, {0, 0, 0, 1})
-	if p.screen != .Piano {
-		if !settings_built { build_settings(pixels, settings_events) }
+	render.frame_begin(&surface.renderer, clear)
+	if settings_frame {
+		#if build_target.OS != .Darwin {
+			if !settings_built { build_settings(pixels, settings_events) }
+		}
 		ui.draw_tree(&settings.state, &surface.drawing)
 	} else {
 		// The piano replaces the frame that Trame uses for partial redraw.
@@ -331,9 +343,8 @@ window_loop :: proc(window: ^platform.Window) {
 				ready, retry_ms := render.window_frame_ready(&surface.renderer, window)
 				drawable_wait    = drawable_wait_after(now_ms(), ready, retry_ms)
 				if ready {
-					if p.screen != .Piano && !settings_built { build_settings(window.size, nil) }
 					paint_frame(window.size, layout_for(window.size, window.dpi_scale, ui.zoom(zoom_state)), true,
-						platform.is_maximized(window), title_pressed, settings_built = true)
+						platform.is_maximized(window), title_pressed, settings_built = settings_built)
 					next_frame = now + frame_interval()
 				}
 			}

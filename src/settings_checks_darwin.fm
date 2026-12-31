@@ -1,0 +1,99 @@
+#module main
+
+fmt :: #import "std:format"
+#import "std:memory"
+#import "std:os"
+#import "trame:config"
+#import "trame:draw"
+#import "trame:font"
+#import "trame:i18n"
+#import "trame:prefs_page"
+#import "trame:render"
+#import "trame:ui"
+
+// Allow two 8-bit levels for the GPU clear and readback conversion.
+BACKGROUND_TOLERANCE :: 2
+TEXT_CONTRAST_MIN :: f32(4.5) // WCAG AA for normal text.
+
+test_licence_contrast :: proc() -> bool {
+	s := &settings
+	last_access, last_screen := access, p.screen
+	defer {
+		config.reset(&s.prefs, prefs_page.MODE_PREF)
+		access, p.screen = last_access, last_screen
+	}
+	// Headless settings already provide a read, unregistered licence in memory.
+	access, p.screen = .Expired, .Licence
+	size   := MINIMUM_SIZE
+	layout := layout_for(size)
+
+	for mode in ["light", "dark"] {
+		if config.set_string(&s.prefs, prefs_page.MODE_PREF, mode) != .None || s.shown.light != (mode == "light") {
+			return false
+		}
+
+		for _ in 0..<SMOKE_FRAMES {
+			pending := surface.drawing.glyphs_pending
+			render_piano(size, layout, false)
+			if surface.drawing.glyphs_pending == pending do break
+			font.slug_atlas_wait(&surface.fonts)
+		}
+
+		pixels := render.read_pixels(&surface.renderer)
+		defer memory.free(pixels, context.allocator)
+		if len(pixels) != size.x * size.y * 4 do return false
+		// The left gutter is outside the navigation controls and the scrolling licence form.
+		offset     := (size.y / 2) * size.x * 4
+		background := pixels[offset:offset + 4]
+		theme      := ui.theme_lookup(&s.theme, nil, "background")
+		if background[3] != 255 do return false
+
+		for channel in 0..<3 {
+			expected := int(render.linear_to_srgb(theme[channel]) * 255 + 0.5)
+			if abs(int(background[channel]) - expected) > BACKGROUND_TOLERANCE {
+				_ = os.write_standard_error(fmt.temp("Ivoire: Licence page colour differs in {} mode.\n", mode))
+				return false
+			}
+		}
+
+		labels := [2]struct { name, text: string } {
+			{"settings_heading", i18n.tr("Licence")},
+			{"", i18n.tr("Ivoire checks your key offline.")},
+		}
+
+		for label in labels {
+			b := ui.box_find(&s.state, label.name, label.text)
+			if b == nil || !licence_text_contrasts(pixels, size, b.rect, test_luminance(background)) {
+				_ = os.write_standard_error(fmt.temp("Ivoire: Licence text has insufficient contrast in {} mode: {}\n", mode, label.text))
+				return false
+			}
+		}
+	}
+
+	return true
+}
+
+licence_text_contrasts :: proc(pixels: []u8, size: [2]int, rect: draw.Rect, background: f32) -> bool {
+	// Use a glyph's strongest pixel so antialiasing and font rasterization need no exact mask.
+	WCAG_FLARE :: f32(0.05)
+	bounds := draw.rect_intersect(rect, {{0, 0}, {f32(size.x), f32(size.y)}})
+
+	for y in int(bounds.min.y)..<int(bounds.max.y) {
+		for x in int(bounds.min.x)..<int(bounds.max.x) {
+			offset := (y * size.x + x) * 4
+			ink    := test_luminance(pixels[offset:offset + 4])
+			if (max(ink, background) + WCAG_FLARE) / (min(ink, background) + WCAG_FLARE) >= TEXT_CONTRAST_MIN {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+test_luminance :: proc(rgba: []u8) -> f32 {
+	// WCAG relative luminance from sRGB.
+	return 0.2126 * render.srgb_decode(f32(rgba[0]) / 255) +
+	0.7152 * render.srgb_decode(f32(rgba[1]) / 255) +
+	0.0722 * render.srgb_decode(f32(rgba[2]) / 255)
+}

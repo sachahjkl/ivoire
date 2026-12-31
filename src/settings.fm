@@ -294,10 +294,15 @@ settings_boxes :: proc(s: ^Settings) {
 				if ui.button("back", i18n.tr("Piano"), lucide.CHEVRON_LEFT, { icon_font = ui.lucide_icons(), face = .Ghost }).clicked { leave = true }
 				ui.space(ui.ITEM_GAP)
 			}
-			ui.label(desk ?i18n.tr("Licence"): i18n.tr("Settings"))
+			title := desk ?i18n.tr("Licence"): i18n.tr("Settings")
+			ui.next({width = ui.text_size(0), height = ui.text_size(0)})
+			ui.label(fmt.temp("{}###settings_heading", title))
 			if s.write_failed {
 				ui.spacer(ui.fill())
-				if ui.tags("bad") { ui.label(i18n.tr("The preferences cannot be written")) }
+				if ui.tags("bad") {
+					ui.next({width = ui.text_size(0), height = ui.text_size(0)})
+					ui.label(i18n.tr("The preferences cannot be written"))
+				}
 				ui.space(1)
 			}
 		}
@@ -433,6 +438,9 @@ test_settings :: proc() -> bool {
 		if !config.bool_of(&s.prefs, prefs_page.SYSTEM_TITLE_PREF) do return false
 	}
 	if s.files.prefs != "" || !s.ready do return false
+	#if target.OS == .Darwin {
+		if !test_licence_contrast() do return false
+	}
 	if !s.note_names do return false
 	config.set_bool(&s.prefs, NOTE_NAMES_PREF, false)
 	if s.note_names do return false
