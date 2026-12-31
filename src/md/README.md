@@ -275,8 +275,9 @@ marks downloads and navigation. Ebony switches have a glass lamp for playback.
 Ivory chord keys sink into the walnut without changing colour. Light comes from above
 and to the left. The contact shadow closes as the key travels. Reserve the travel
 inside the frame so the keyboard never moves.
-Engrave the platform symbol beside each download name. Keep the names as the accessible
-labels and the arrows as the action. The archive contains the application and its font
+Show the detected platform and its requirements on the direct download. A native disclosure keeps all
+three links available without scripts. On mobile, let the visitor choose a desktop platform.
+Keep the platform names beside their icons. The archive contains the application and its font
 licenses, not the Nix build environment. The Windows archive includes Trame's embedded
 monospace font license because the settings share Trame's text faces.
 The Linux executable links Trame's text library. Resolve its notices from the same Cargo lock as the build.
