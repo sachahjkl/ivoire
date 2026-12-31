@@ -2,6 +2,26 @@
 
 This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and semantic versioning.
 
+## [0.3.0] - 2026-12-31 04:04
+
+### Added
+- **Apple Silicon support in the source build.** The Mac app includes the piano samples and uses Core Audio and CoreMIDI.
+This release provides downloads for Linux and Windows.
+Run `ivoire --version` to check the version without opening a window.
+
+### Changed
+- **Piano controls on Mac.** Switch modes and record from the window toolbar. Change the language and keyboard layout in Settings.
+- **Shorter piano controls and messages.** Settings, licence checks, Songbook imports and MIDI connections now use shorter instructions in English and French.
+- **Rysana Mono license on Windows.** The Windows archive includes the license for the default monospace font in Settings.
+
+### Fixed
+- **Make Settings and Licence readable on macOS.** Both pages use the selected theme's background and display their titles.
+- **Desktop downloads.** The generated website now links to the Linux and Windows archives for the version shown on the page.
+- **Keep macOS input responsive while a frame waits.** Piano input, Settings, MIDI and playback continue if Metal has no drawable.
+- **Window controls on macOS.** The native title bar keeps the window buttons clear of Free Play, Settings and the licence screen.
+- **Cut text in Songbook search.** The search field removes the selected text after the clipboard confirms the copy.
+- **Linux licenses.** The portable archive and Nix package now include Trame's license and the notices for its text library, fonts and icons.
+
 ## [0.2.1] - 2026-12-18 15:24
 
 ### Fixed
@@ -108,6 +128,7 @@ The Songbook identifies chord studies, adaptations and written melodies. Chord s
 - **Songbook phrasing.** Search results put imported charts before short exercises. Imported changes follow the bar and meter. Shared chord tones can ring across changes. The right-hand study varies with the harmony.
 - **Space now toggles Sustain.** Tap Space again or click the switch to release the pedal. A blue line marks notes that the pedal holds.
 
+[0.3.0]: https://github.com/sachahjkl/ivoire/releases/tag/v0.3.0
 [0.2.1]: https://github.com/sachahjkl/ivoire/releases/tag/v0.2.1
 [0.2.0]: https://github.com/sachahjkl/ivoire/releases/tag/v0.2.0
 [0.1.1]: https://github.com/sachahjkl/ivoire/releases/tag/v0.1.1
