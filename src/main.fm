@@ -88,7 +88,7 @@ paint_frame :: proc(pixels: [2]int, layout: Layout, vsync, maximized: bool, titl
 	defer memory.free_all(context.temp_allocator)
 	settings_frame := p.screen != .Piano
 	clear := [4]f32 {0, 0, 0, 1}
-	#if build_target.OS == .Darwin {
+	#if MAC_PIANO {
 		if settings_frame {
 			if !settings_built { build_settings(pixels, settings_events) }
 			// Trame uses the page colour as its text backdrop but does not paint it.
@@ -99,7 +99,7 @@ paint_frame :: proc(pixels: [2]int, layout: Layout, vsync, maximized: bool, titl
 	draw.begin_frame(&surface.drawing, {f32(pixels.x), f32(pixels.y)})
 	render.frame_begin(&surface.renderer, clear)
 	if settings_frame {
-		#if build_target.OS != .Darwin {
+		#if !MAC_PIANO {
 			if !settings_built { build_settings(pixels, settings_events) }
 		}
 		ui.draw_tree(&settings.state, &surface.drawing)
@@ -501,6 +501,7 @@ run :: proc(options: Options) -> bool {
 			activate(.Ports, 0)
 			render_piano(MINIMUM_SIZE, layout, false)
 			activate(.Close, 0)
+			#if MAC_PIANO { if !check_mac_ports() do return false }
 			if !test_dials() {
 				_ = os.write_standard_error("Ivoire: dial check failed.\n")
 				return false
@@ -509,6 +510,7 @@ run :: proc(options: Options) -> bool {
 				_ = os.write_standard_error("Ivoire: piano selector check failed.\n")
 				return false
 			}
+			#if MAC_PIANO { if !test_mac_controls() do return false }
 			if !test_settings() {
 				_ = os.write_standard_error("Ivoire: settings check failed.\n")
 				return false

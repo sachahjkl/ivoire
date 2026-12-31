@@ -168,6 +168,9 @@ nix flake check
 ```
 
 The tests render offscreen. The screenshot goes to `build/ivoire.png`. The website goes to `build/site/`.
+On macOS, set `IVOIRE_TEST_IMAGES` to an existing directory before running `./build/ivoire --test`.
+The tests save the piano, MIDI and OSC panel, and licence screen in light and dark mode.
+They use an in-memory profile and synthetic licence data.
 The Linux preview archive is `build/ivoire-linux-x86_64.tar.gz`. See the [runtime requirements](tools/ivoiretool/README-linux.md).
 
 The cabinet uses a tinted crop of [American Walnut Veneer](https://polyhaven.com/a/american_walnut_veneer) from Poly Haven (CC0).

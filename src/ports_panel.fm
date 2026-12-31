@@ -1,0 +1,131 @@
+#module main
+
+fmt :: #import "std:format"
+#import "trame:i18n"
+#import "trame:ui"
+#import "midi"
+#import "osc"
+#import "takefile"
+
+MAC_PORTS_HEIGHT :: 442
+MAC_PORTS_MARGIN :: 24
+MAC_PORTS_BUTTON_HEIGHT :: 32
+MAC_PORTS_ROW_HEIGHT :: 46
+
+Mac_Ports_Palette :: struct {
+	sheet, card, line, text, quiet, ready, error_text, hover, disabled: u32,
+}
+
+mac_ports_palette :: proc(light: bool) -> Mac_Ports_Palette {
+	if light {
+		return {0xf5f5f7, 0xffffff, 0xd4d4da, 0x1d1d1f, 0x56565e, 0x21643b, 0xa22727, 0xe9eff8, 0x6a6a73}
+	}
+	return {0x232327, 0x2d2d32, 0x494950, 0xf2f2f7, 0xbebec6, 0x89d7a3, 0xff9a96, 0x3c4656, 0xb1b1b8}
+}
+
+mac_ports_width :: proc(w: int) -> int {
+	return clamp(w - 360, 600, 800)
+}
+
+mac_ports_button :: proc(x, y, w: int, palette: Mac_Ports_Palette, text: string, action: Action, enabled: bool = true) {
+	h :: MAC_PORTS_BUTTON_HEIGHT
+	hot := enabled && inside(x, y, w, h)
+	rect(x, y, w, h, 7, palette.line)
+	rect(x + 1, y + 1, w - 2, h - 2, 6, !enabled ?palette.sheet: hot ?palette.hover: palette.card)
+	center_label(x, y, w, h, 15, enabled ?palette.text: palette.disabled, text)
+	if enabled { region(x, y, w, h, action) }
+}
+
+mac_ports_panel :: proc(w, h: int) {
+	palette := mac_ports_palette(!settings.ready || settings.shown.light)
+	width   := mac_ports_width(w)
+	x, y    := (w - width) / 2, (h - MAC_PORTS_HEIGHT) / 2
+	left    := x + MAC_PORTS_MARGIN
+	right   := x + width - MAC_PORTS_MARGIN
+	card_w  := right - left
+	row_h :: MAC_PORTS_ROW_HEIGHT
+	inset :: 12
+	value_x  := left + 106
+	status_x := right - 304
+	action_x := right - 184
+	action_w := right - inset - action_x
+
+	shade(0, 0, w, h, 0, 0x00000055, 0x00000070)
+	shadow(x, y, width, MAC_PORTS_HEIGHT, 14, 18, 0x00000066)
+	rect(x, y, width, MAC_PORTS_HEIGHT, 14, palette.line)
+	rect(x + 1, y + 1, width - 2, MAC_PORTS_HEIGHT - 2, 13, palette.sheet)
+	label(left, y + 20, 26, palette.text, i18n.tr("MIDI and OSC"))
+	mac_ports_button(right - 84, y + 19, 84, palette, i18n.tr("Close"), .Close)
+
+	midi_y     := y + 104
+	midi_ready := !headless && midi.available()
+	label(left, y + 77, 17, palette.text, "MIDI")
+	rect(left, midi_y, card_w, 2 * row_h, 8, palette.card)
+	rect(left + inset, midi_y + row_h, card_w - 2 * inset, 1, 0, palette.line)
+	label(left + inset, midi_y + 13, 15, palette.quiet, p.in_french ?"Entrée": "Input")
+	label(left + inset, midi_y + row_h + 13, 15, palette.quiet, p.in_french ?"Sortie": "Output")
+	label(value_x, midi_y + 13, 15, palette.text, "Ivoire")
+	label(value_x, midi_y + row_h + 13, 15, palette.text, "Ivoire")
+	if midi_ready {
+		label(status_x, midi_y + 13, 15, palette.ready, p.in_french ?"Prête": "Ready")
+		output_status := p.output ? (p.in_french ?"Active": "On"): (p.in_french ?"Inactive": "Off")
+		label(status_x, midi_y + row_h + 13, 15, p.output ?palette.ready: palette.quiet, output_status)
+	}
+	output := p.output ?i18n.tr("Disable MIDI output"): i18n.tr("Enable MIDI output")
+	mac_ports_button(action_x, midi_y + row_h + 7, action_w, palette, output, .Output, midi_ready)
+	midi_help := p.in_french ?"Règle les connexions dans ton application MIDI.": "Set the routes in your MIDI app."
+	if !midi_ready { midi_help = i18n.tr("CoreMIDI ports unavailable.") }
+	label(left + inset, midi_y + 2 * row_h + 7, 14, midi_ready ?palette.quiet: palette.error_text, midi_help)
+
+	osc_y := y + 271
+	label(left, y + 244, 17, palette.text, "OSC")
+	rect(left, osc_y, card_w, row_h, 8, palette.card)
+	label(left + inset, osc_y + 13, 15, palette.quiet, p.in_french ?"Écoute UDP": "UDP listener")
+	label(value_x, osc_y + 13, 15, palette.text, "127.0.0.1:9000")
+	state       := p.in_french ?"Inactif": "Off"
+	state_color := palette.quiet
+	if p.listen {
+		if osc.failed() {
+			state       = p.in_french ?"Port indisponible": "Port unavailable"
+			state_color = palette.error_text
+		} else if osc.available() {
+			state       = p.in_french ?"En écoute": "Listening"
+			state_color = palette.ready
+		} else {
+			state = p.in_french ?"Démarrage…": "Starting…"
+		}
+	}
+	label(status_x, osc_y + 13, 15, state_color, state)
+	listen := p.listen ?i18n.tr("Disable OSC"): i18n.tr("Enable OSC")
+	mac_ports_button(action_x, osc_y + 7, action_w, palette, listen, .Listen)
+
+	export_y := y + 370
+	label(left, y + 343, 17, palette.text, i18n.tr("Export take"))
+	rect(left, export_y, card_w, row_h, 8, palette.card)
+	busy         := takefile.busy()
+	note         := ""
+	export_color := palette.quiet
+	if p.length == 0 { note = p.in_french ?"Aucune prise": "No recording" }
+	else if busy { note = i18n.tr("Exporting…") }
+	else if p.exporting {
+		if takefile.failed() {
+			label(left + inset, export_y + 5, 15, palette.error_text, p.in_french ?"Échec de l’export MIDI": "MIDI export failed")
+			tip := p.in_french ?"Vérifie l’espace libre et les droits d’accès.": "Check disk space and permissions."
+			label(left + inset, export_y + 24, 14, palette.quiet, tip)
+		} else { note, export_color = mac_ports_fit(takefile.path(), action_x - left - 2 * inset), palette.text }
+	} else {
+		seconds := p.duration / 1000
+		if seconds >= 60 { note = fmt.temp("{} min {} s", seconds / 60, seconds % 60) }
+		else if seconds > 0 { note = fmt.temp("{} s", seconds) }
+		else { note = p.in_french ?"Moins de 1 s": "Less than 1 s" }
+	}
+	if note != "" {
+		label(left + inset, export_y + 13, 15, export_color, note)
+	}
+	mac_ports_button(action_x, export_y + 7, action_w, palette, i18n.tr("Save as MIDI"), .Export, p.length > 0 && !busy)
+}
+
+mac_ports_fit :: proc(text: string, width: int) -> string {
+	ui.use(&settings.state)
+	return ui.elide(surface.face, 15, text, f32(width), .Middle)
+}

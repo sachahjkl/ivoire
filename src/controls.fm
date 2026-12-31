@@ -125,7 +125,9 @@ activate :: proc(a: Action, v: int) {
 		settings.focus_key = a == .Licence
 	case .Ports:
 		halt()
-		p.ports = true
+		// AppKit can dispatch another click before Metal accepts the new frame.
+		hit_count = 0
+		p.ports   = true
 	case .Output:
 		halt()
 		p.output = !p.output
@@ -139,6 +141,7 @@ activate :: proc(a: Action, v: int) {
 		}
 	case .Close:
 		if p.menu { cancel_search_input() }
+		if p.ports { hit_count = 0 }
 		category_menu = {}
 		p.ports       = false
 		p.screen      = .Piano

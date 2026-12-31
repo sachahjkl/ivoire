@@ -1,0 +1,60 @@
+#module main
+
+fmt :: #import "std:format"
+#import "std:memory"
+#import "std:os"
+#import "trame:config"
+#import "trame:prefs_page"
+#import "trame:render"
+
+test_mac_controls :: proc() -> bool {
+	before := p
+	defer {
+		config.reset(&settings.prefs, prefs_page.MODE_PREF)
+		config.reset(&settings.prefs, prefs_page.LANGUAGE_PREF)
+		p = before
+	}
+	p.free, p.lesson, p.shift, p.step = false, 0, -6, 0
+	p.metronome, p.pedal = true, true
+	output := os.get_env("IVOIRE_TEST_IMAGES", context.allocator)
+	defer memory.free(output, context.allocator)
+	samples: [2][3][4]u8
+	positions: [3][2]int = {{0, 0}, {24, 132}, {40, 165}}
+
+	for mode, i in ["light", "dark"] {
+		language := i == 0 ?"en": "fr"
+		if config.set_string(&settings.prefs, prefs_page.MODE_PREF, mode) != .None ||
+		config.set_string(&settings.prefs, prefs_page.LANGUAGE_PREF, language) != .None ||
+		settings.shown.light != (i == 0) || p.in_french != (i == 1) do return false
+		p.hand = i == 0 ? .Left: .Both
+
+		for size in [WINDOW_SIZE, MINIMUM_SIZE] {
+			render_piano(size, layout_for(size), false)
+
+			for h, index in hits[:hit_count] {
+				if h.x < 0 || h.y < 0 || h.x + h.w > size.x || h.y + h.h > size.y do return false
+
+				for other in hits[:index] {
+					if h.x < other.x + other.w && other.x < h.x + h.w &&
+					h.y < other.y + other.h && other.y < h.y + h.h do return false
+				}
+			}
+		}
+
+		path := ""
+		if output != "" { path = fmt.to_string("{}/piano-{}.png", output, mode, allocator = context.allocator) }
+		defer memory.free(path, context.allocator)
+		if !render_offscreen(path, MINIMUM_SIZE) do return false
+
+		// The canvas and controls follow appearance. The score paper stays light.
+		pixels := render.read_pixels(&surface.renderer)
+		defer memory.free(pixels, context.allocator)
+
+		for pos, index in positions {
+			at := (pos.y * MINIMUM_SIZE.x + pos.x) * 4
+			_   = copy(samples[i][index][:], pixels[at:at + 4])
+		}
+	}
+
+	return samples[0][0] != samples[1][0] && samples[0][1] != samples[1][1] && samples[0][2] == samples[1][2]
+}

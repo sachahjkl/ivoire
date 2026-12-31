@@ -1,0 +1,102 @@
+#module main
+
+fmt :: #import "std:format"
+#import "std:memory"
+#import "std:os"
+#import "std:strings"
+#import "trame:config"
+#import "trame:font"
+#import "trame:i18n"
+#import "trame:prefs_page"
+#import "trame:render"
+
+check_mac_ports :: proc() -> bool {
+	prefs := &settings.prefs
+	language, language_err := strings.clone(config.string_of(prefs, prefs_page.LANGUAGE_PREF), context.allocator)
+	if language_err != .None do return false
+	defer memory.free(language, context.allocator)
+	appearance, appearance_err := strings.clone(config.string_of(prefs, prefs_page.MODE_PREF), context.allocator)
+	if appearance_err != .None do return false
+	defer memory.free(appearance, context.allocator)
+	before := p
+	defer {
+		_ = config.set_string(prefs, prefs_page.LANGUAGE_PREF, language)
+		_ = config.set_string(prefs, prefs_page.MODE_PREF, appearance)
+		p = before
+	}
+	p.menu, p.ports, p.piano_cursor = false, false, nil
+	render_piano(MINIMUM_SIZE, layout_for(MINIMUM_SIZE), false)
+	if hit_count == 0 do return false
+	activate(.Ports, 0)
+	if !p.ports || hit_count != 0 do return false
+	output_dir := os.get_env("IVOIRE_TEST_IMAGES", context.allocator)
+	defer memory.free(output_dir, context.allocator)
+	sizes := [MINIMUM_SIZE, WINDOW_SIZE]
+
+	for lang in ["en", "fr"] {
+		if config.set_string(prefs, prefs_page.LANGUAGE_PREF, lang) != .None || p.in_french != (lang == "fr") do return false
+
+		for mode in ["light", "dark"] {
+			if config.set_string(prefs, prefs_page.MODE_PREF, mode) != .None || settings.shown.light != (mode == "light") do return false
+
+			for size in sizes {
+				p.length = 0
+				render_piano(size, layout_for(size), false)
+				if hit_count != 2 || hits[0].action != .Close || hits[1].action != .Listen do return false
+
+				p.length, p.duration = 1, 84_000
+				render_piano(size, layout_for(size), false)
+				width := mac_ports_width(size.x)
+				x, y  := (size.x - width) / 2, (size.y - MAC_PORTS_HEIGHT) / 2
+				right := x + width - MAC_PORTS_MARGIN
+				if hit_count != 3 || hits[2].action != .Export do return false
+				if hits[0].x + hits[0].w != right || hits[1].x != hits[2].x || hits[1].w != hits[2].w do return false
+
+				for hit in hits[:hit_count] {
+					if hit.x < x || hit.x + hit.w > right || hit.y < y ||
+					hit.y + hit.h > y + MAC_PORTS_HEIGHT || hit.h != MAC_PORTS_BUTTON_HEIGHT do return false
+				}
+
+				output := i18n.tr("Disable MIDI output")
+				if font.text_width(&surface.fonts, surface.face, 15, output) > f32(hits[1].w - 16) do return false
+
+				// Read one unpainted point inside the sheet to check the actual appearance.
+				pixels := render.read_pixels(&surface.renderer)
+				defer memory.free(pixels, context.allocator)
+				if len(pixels) != size.x * size.y * 4 do return false
+				i := ((y + MAC_PORTS_HEIGHT - 12) * size.x + x + width / 2) * 4
+				if (pixels[i] > 128) != (mode == "light") do return false
+			}
+
+			if output_dir != "" && (lang == "fr") == (mode == "dark") {
+				// The paint pass clears temporary allocations.
+				path := fmt.to_string("{}/ports-{}.png", output_dir, mode, allocator = context.allocator)
+				defer memory.free(path, context.allocator)
+				if lang == "fr" { p.length = 0 }
+				if !render_offscreen(path, lang == "fr" ?WINDOW_SIZE: MINIMUM_SIZE) do return false
+			}
+		}
+	}
+
+	path  := "/Users/Éléonoré/An exceptionally long folder/Another long folder/Music/Ivoire/Ivoire-take.mid"
+	short := mac_ports_fit(path, 240)
+	if !strings.has_suffix(short, "Ivoire-take.mid") || !strings.contains(short, "…") ||
+	font.text_width(&surface.fonts, surface.face, 15, short) > 240 do return false
+
+	// Outside the close button, a press must not leak through to the instrument.
+	close := hits[0]
+	pointer(close.x + close.w, close.y + close.h / 2, true)
+	pointer(close.x + close.w, close.y + close.h / 2, false)
+	if !p.ports do return false
+	pointer(close.x + close.w - 1, close.y + close.h / 2, true)
+	pointer(close.x + close.w - 1, close.y + close.h / 2, false)
+	if p.ports || hit_count != 0 do return false
+	activate(.Ports, 0)
+	render_piano(MINIMUM_SIZE, layout_for(MINIMUM_SIZE), false)
+	activate(.Close, 0)
+	if p.ports || hit_count != 0 do return false
+	activate(.Ports, 0)
+	render_piano(MINIMUM_SIZE, layout_for(MINIMUM_SIZE), false)
+	key(1, true)
+	return !p.ports && hit_count == 0
+}

@@ -9,6 +9,10 @@ Only the mixer worker writes samples. The callback returns a preallocated buffer
 and signals the worker. Bound the wait so a stalled device cannot trap shutdown.
 Stop synchronously on the worker before reusing buffers or releasing their owner.
 
+If a decoded page is late, keep the recording clock moving. Fade from the last
+sample and crossfade back to the recording when it is available. Apply this
+only at a cache miss so fed pages preserve the original attack and decay.
+
 Resolve the bundled bank from the executable in Contents/MacOS. Finder does
 not set the working directory to the bundle. Keep the environment override
 for tests and the adjacent file for unbundled builds.

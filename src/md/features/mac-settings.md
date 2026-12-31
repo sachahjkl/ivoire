@@ -6,9 +6,13 @@ Keep the row outside the scroll area. During a blocked trial, keep activation av
 Put language, keyboard layout and volume first in General. These controls must remain easy to find without the piano footer.
 Keep the keyboard preview with the instrument on Piano. Use the same preference watchers as the instrument so changes take effect immediately.
 
-Start with a light, neutral palette. Respect saved appearance choices. Keep the cabinet materials on the instrument.
+Follow the system appearance until the player chooses a mode. Respect saved appearance choices.
+Keep the cabinet materials on the instrument.
 Clear the Settings and Licence content to the current theme's opaque page colour. Trame's root does not paint a background.
-Size the navigation title to its text. On macOS, this title identifies the page without the decorative licence heading.
+Use the navigation title for the task and the piano logo and serif wordmark for product identity.
+Frame the logo with a short musical staff. Keep the artwork inside the scrolling column so large text
+and short windows never displace the activation controls beyond reach. Decode the existing icon on a Trame worker.
+Use a single rounded surface for the trial, activation and receipt. Preserve the theme's text contrast.
 Show the licence details as text because even the flat receipt card draws a gold seal.
 Keep the receipt visible after activation until the player returns to Piano.
 

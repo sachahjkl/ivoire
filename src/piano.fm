@@ -369,6 +369,7 @@ key :: proc(code: int, down: bool) {
 		return
 	}
 	if code == 1 && down {
+		if p.ports { hit_count = 0 }
 		p.menu      = false
 		p.screen    = .Piano
 		p.ports     = false

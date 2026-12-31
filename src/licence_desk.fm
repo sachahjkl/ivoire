@@ -1,6 +1,5 @@
 #module main
 
-#import "base:target"
 #import "std:strings"
 #import "trame:licence"
 #import "trame:platform"
@@ -19,7 +18,7 @@ licence_controls :: proc(s: ^Settings, em: f32) {
 	}
 	if prefs_page.licence_registered(l) {
 		receipt := l.status.licence
-		#if target.OS == .Darwin {
+		#if MAC_PIANO {
 			ui.next({width = ui.fill(), height = ui.children_sum()})
 			if ui.column(id = "###licence_receipt") {
 				for value in [licence.edition_title(product.LICENCE, receipt.edition), receipt.name, receipt.email, receipt.date, receipt.order] {
@@ -146,13 +145,71 @@ licence_ornament :: proc(b: ^ui.Box, _: rawptr, dc: ^draw.Context) {
 	draw.rect(dc, {center - {2, 2}, center + {2, 2}}, gold, 2)
 }
 
+// Leave space for the logo even while Trame decodes it on a worker.
+licence_staff :: proc(b: ^ui.Box, _: rawptr, dc: ^draw.Context) {
+	center := (b.rect.min + b.rect.max) * 0.5
+	half   := (b.rect.max.x - b.rect.min.x) * 0.5
+	step   := (b.rect.max.y - b.rect.min.y) / 10
+	ink    := draw.hex(settings.shown.light ?0x87432955: 0xf3cb9777)
+
+	// Centre the five staff lines on the piano logo.
+	for line in -2..=2 {
+		y := center.y + f32(line) * step
+		draw.line(dc, {center.x - half, y}, {center.x + half, y}, 1, ink)
+	}
+}
+
+mac_licence :: proc(s: ^Settings, em: f32) {
+	// Keep the form near reading width and reserve space for the scroll bar.
+	gutter := max(em, (s.state.window_size.x - 34 * em) / 2)
+	ui.next({width = ui.fill(), height = ui.fill()})
+	if ui.scroll_y("###licence_scroll") {
+		// Centre a typical activation form. Longer receipts can scroll from the top.
+		ui.space(max(1, (s.state.window_size.y / em - 34) / 2))
+		ui.next({width = ui.fill(), height = ui.children_sum()})
+		if ui.row(id = "###desk_margins") {
+			ui.spacer(ui.px(gutter))
+			ui.next({width = ui.fill(), height = ui.children_sum()})
+			if ui.column(id = "###licence_body") {
+				side := 5 * em
+				ui.next({width = ui.fill(), height = ui.px(side)})
+				if ui.row(.Center, id = "###licence_brand") {
+					ui.spacer(ui.fill())
+					ui.next({width = ui.pct(0.2), height = ui.px(side)})
+					ui.custom("###staff_left", licence_staff, nil)
+					ui.space(1)
+					ui.logo("###licence_logo", side)
+					ui.space(1)
+					ui.next({width = ui.pct(0.2), height = ui.px(side)})
+					ui.custom("###staff_right", licence_staff, nil)
+					ui.spacer(ui.fill())
+				}
+				ui.next({width = ui.fill(), height = ui.px(4 * em), font = serif, font_size = 3.2 * em, text_align = .Center})
+				ui.label("Ivoire###licence_name")
+				ui.space(ui.ITEM_GAP)
+				if ui.card("", id = "###licence_form") {
+					if !s.licence.status.registered && access != .Loading {
+						ui.next({width = ui.fill(), text_pad = 0})
+						ui.paragraph(licence_status())
+						ui.space(ui.ITEM_GAP)
+					}
+					licence_controls(s, em)
+				}
+			}
+			ui.spacer(ui.px(gutter))
+		}
+		ui.space(2)
+	}
+}
+
 licence_desk :: proc(s: ^Settings) {
-	em     := ui.font_size()
+	em := ui.font_size()
+	#if MAC_PIANO { mac_licence(s, em); return }
 	width  := s.state.window_size.x
 	gutter := max(1.6 * em, (width - 52 * em) / 2)
 	ui.next({width = ui.fill(), height = ui.fill()})
 	if ui.column(id = "###licence_desk") {
-		#if target.OS != .Darwin { ui.parent_box().custom = licence_wood }
+		ui.parent_box().custom = licence_wood
 		ui.next({width = ui.fill(), height = ui.fill()})
 		if ui.scroll_y("###licence_scroll") {
 			ui.space(max(1.7, (s.state.window_size.y / em - 31) * 0.4))
@@ -161,7 +218,7 @@ licence_desk :: proc(s: ^Settings) {
 				ui.spacer(ui.px(gutter))
 				ui.next({width = ui.fill(), height = ui.children_sum()})
 				if ui.row(id = "###licence_paper") {
-					#if target.OS != .Darwin {
+					{
 						paper_color := ui.frame_new(draw.Color)
 						paper_color^ = ui.color("card background")
 						ui.parent_box().custom      = licence_paper
@@ -170,7 +227,7 @@ licence_desk :: proc(s: ^Settings) {
 					}
 					ui.next({width = ui.fill(), height = ui.children_sum()})
 					if ui.column(id = "###licence_body") {
-						#if target.OS != .Darwin {
+						{
 							ui.space(1.7)
 							ui.next({width = ui.fill(), height = ui.px(3.2 * em), font = serif,
 									font_size = em * 2.2, text_align = .Center})
@@ -187,7 +244,7 @@ licence_desk :: proc(s: ^Settings) {
 						licence_controls(s, em)
 						ui.space(1.8)
 					}
-					#if target.OS != .Darwin { ui.space(2.4) }
+					ui.space(2.4)
 				}
 				ui.spacer(ui.px(gutter))
 			}

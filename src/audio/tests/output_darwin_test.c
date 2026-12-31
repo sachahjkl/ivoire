@@ -95,6 +95,40 @@ static void AudioQueueDispose(AudioQueueRef q, int immediate) { AudioQueueStop(q
 #define IVOIRE_QUEUE_TEST
 #include "../native/output_darwin.c"
 
+static void check_callback_boundary(Output *output)
+{
+    // Two full queue rotations expose stale buffers. A power of two keeps the ramp exact and below full scale.
+    enum { rotations = 2, ramp_scale = 2048 };
+    float samples[sizeof(queue.buffers[0].mAudioData) / sizeof(float)];
+    for (unsigned block = 0; block < rotations * BUFFER_COUNT; ++block) {
+        assert(ivoire_output_wait(output));
+        for (unsigned frame = 0; frame < output->frames; ++frame) {
+            float value = (float)(block * output->frames + frame + 1) / ramp_scale;
+            samples[2 * frame] = value;
+            samples[2 * frame + 1] = -value;
+        }
+        assert(ivoire_output_write(output, samples));
+        if ((block + 1) % BUFFER_COUNT != 0) continue;
+
+        assert(queue.started);
+        for (unsigned index = 0; index < BUFFER_COUNT; ++index) {
+            const Buffer *buffer = &queue.buffers[index];
+            unsigned first = (block + 1 - BUFFER_COUNT + index) * output->frames + 1;
+            for (unsigned frame = 0; frame < output->frames; ++frame) {
+                float value = (float)(first + frame) / ramp_scale;
+                assert(buffer->mAudioData[2 * frame] == value);
+                assert(buffer->mAudioData[2 * frame + 1] == -value);
+            }
+            complete(&queue, index);
+        }
+        // A late worker can find every block returned. This verifies recovery of
+        // the adapter's bookkeeping, not what the device plays during the gap.
+        assert(ivoire_output_padding(output) == 0);
+    }
+    for (unsigned index = 0; index < BUFFER_COUNT; ++index) assert(ivoire_output_wait(output));
+    assert(!ivoire_output_wait(output));
+}
+
 int main(void)
 {
     float samples[480] = {0.25f, -0.5f};
@@ -115,5 +149,6 @@ int main(void)
         assert(ivoire_output_reset(output));
         assert(!queue.started && !signals && !ivoire_output_padding(output));
     }
+    check_callback_boundary(output);
     ivoire_output_close(output);
 }

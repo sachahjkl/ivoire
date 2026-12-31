@@ -80,6 +80,8 @@ willBeInsertedIntoToolbar:(BOOL)inserted {
         [self.mode setLabel:title forSegment:i];
         [self.mode setToolTip:title forSegment:i];
         NSMenuItem *choice = [self command:i ? Workshop : FreePlay title:title];
+        choice.image = [NSImage imageWithSystemSymbolName:i ? @"music.note.list" : @"pianokeys"
+                               accessibilityDescription:nil];
         choice.state = i == self.mode.selectedSegment ? NSControlStateValueOn : NSControlStateValueOff;
         [root.submenu addItem:choice];
     }
@@ -98,7 +100,9 @@ willBeInsertedIntoToolbar:(BOOL)inserted {
     item.action = @selector(request:);
     item.tag = tag;
     item.enabled = [self validateToolbarItem:item];
-    item.menuFormRepresentation = [self command:tag title:title];
+    NSMenuItem *choice = [self command:tag title:title];
+    choice.image = item.image;
+    item.menuFormRepresentation = choice;
 }
 
 - (void)refresh {

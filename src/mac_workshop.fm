@@ -6,36 +6,42 @@ fmt :: #import "std:format"
 #import "trame:draw"
 #import "trame:font"
 #import "trame:i18n"
+#import "trame:lucide"
 
 mac_workshop :: proc(w: int, c: jazz.Chord) {
-	text :: 0x1d1d1f
-	secondary :: 0x636366
-	tint :: 0x0066cc
+	colors := mac_colors()
+	title_x :: 158
+	top :: 16
+	transport_x := w - MAC_MARGIN - 144 - MAC_GAP - 104
+	shift_x     := transport_x - 216
+	title_width := shift_x - title_x - 16
 
-	rect(0, 0, w, 302, 0, 0xf5f5f7)
-	mac_button(20, 16, 112, i18n.tr("Songbook"), .Menu)
-	label(148, 6, 23, text, fit_label(song(p.lesson), w - 604, 23))
-	label(148, 35, 15, secondary, melody_source_label(p.lesson))
+	mac_control(MAC_MARGIN, top, 122, i18n.tr("Songbook"), .Menu, colors, icon = lucide.BOOK_OPEN)
+	label(title_x, 7, 23, colors.text, fit_label(song(p.lesson), title_width, 23))
+	label(title_x, 36, 15, colors.secondary, fit_label(melody_source_label(p.lesson), title_width, 15))
 
 	unit := i18n.tr(abs(p.shift), "{} semitone", "{} semitones")
-	mac_button(w - 440, 16, 32, "−", .Shift, -1)
-	center_label(w - 408, 16, 116, 32, 15, text, fmt.temp(unit, p.shift))
-	mac_button(w - 292, 16, 32, "+", .Shift, 1)
+	mac_control(shift_x, top, 34, "−", .Shift, colors, -1)
+	center_label(shift_x + 34, top, 124, MAC_CONTROL_HEIGHT, 15, colors.text, fmt.temp(unit, p.shift))
+	mac_control(shift_x + 158, top, 34, "+", .Shift, colors, 1)
 	play    := p.hand == .Left ?i18n.tr("Play chord"): (p.in_french ?"Écouter": "Listen")
 	example := p.mode == .Example
 	loop    := p.mode == .Sequence
-	mac_button(w - 240, 16, 120, example ?i18n.tr("Stop"): play, .Example, on = example)
-	mac_button(w - 112, 16, 92, loop ?i18n.tr("Stop"): i18n.tr("Loop"), .Sequence, on = loop)
+	mac_control(transport_x, top, 144, example ?i18n.tr("Stop"): play, .Example, colors,
+		icon = example ?lucide.SQUARE: lucide.PLAY, on = example)
+	mac_control(transport_x + 144 + MAC_GAP, top, 104, loop ?i18n.tr("Stop"): i18n.tr("Loop"), .Sequence, colors,
+		icon = loop ?lucide.SQUARE: lucide.REPEAT, on = loop)
 
-	rect(20, 64, w - 40, 232, 12, 0xdcdce0)
-	rect(21, 65, w - 42, 230, 11, 0xffffff)
-	mac_score_guidance(w, c)
+	mac_surface(MAC_MARGIN, 64, w - 2 * MAC_MARGIN, 232, 12, colors.panel, colors.border)
 	n := steps()
+	mac_score_guidance(w, c, colors)
 	if n == 0 do return
-	mac_button(w - 212, 82, 32, "‹", .Back, -1)
-	center_label(w - 180, 82, 108, 32, 15, secondary, fmt.temp("{} / {}", p.step + 1, n))
-	mac_button(w - 72, 82, 32, "›", .Back, 1)
-	rect(40, 158, w - 80, 1, 0, 0xe5e5ea)
+	mac_control(w - 200, 80, 34, "‹", .Back, colors, -1)
+	center_label(w - 166, 80, 92, MAC_CONTROL_HEIGHT, 15, colors.secondary, fmt.temp("{} / {}", p.step + 1, n))
+	mac_control(w - 74, 80, 34, "›", .Back, colors, 1)
+
+	tint :: 0x005bb9
+	mac_surface(31, 158, w - 62, 132, 8, 0xfffaf0, 0xcbbca8)
 
 	// Keep the same page boundaries as the shared workshop.
 	cells := min(n, (w - 212) / 119)
@@ -61,19 +67,19 @@ mac_workshop :: proc(w: int, c: jazz.Chord) {
 		}
 		width := int(font.text_width(&surface.fonts, serif, f32(size), symbol))
 		left  := x + (cw - width) / 2
-		engrave(left, 181, size, current ?tint: text, symbol)
+		engrave(left, 181, size, current ?tint: ink, symbol)
 		if current || inside(x, 159, cw, 137) {
-			rect(left, 211, width, 2, 1, current ?tint: 0xc7c7cc)
+			rect(left, 211, width, 2, 1, current ?tint: 0xbfae98)
 		}
 		staff(x, cw, idx, ch, current)
 		region(x, 159, cw, 137, .Step, idx)
 	}
 
-	rect(w - 46, 254, 1, 25, 0, secondary)
-	rect(w - 43, 254, 3, 25, 0, secondary)
+	rect(w - 46, 254, 1, 25, 0, ink)
+	rect(w - 43, 254, 3, 25, 0, ink)
 }
 
-mac_score_guidance :: proc(w: int, c: jazz.Chord) {
+mac_score_guidance :: proc(w: int, c: jazz.Chord, colors: Mac_Colors) {
 	caption := c.function == "" ?c.symbol: c.function
 	tip     := c.tip
 	if p.hand != .Left && c.notes[0] == 0 && melody(p.step)[0] != 0 {
@@ -89,21 +95,21 @@ mac_score_guidance :: proc(w: int, c: jazz.Chord) {
 		tip = ""
 	}
 
-	column := (w - 240) * 3 / 5
+	column := (w - 216) * 3 / 5
 	width  := column - 60
-	label(40, 81, 21, 0x1d1d1f, fit_label(caption, width, 21))
+	label(40, 79, 21, colors.text, fit_label(caption, width, 21))
 	if font.text_width(&surface.fonts, surface.face, 16, tip) <= f32(width) {
-		label(40, 113, 16, 0x636366, tip)
+		label(40, 109, 16, colors.secondary, tip)
 	} else {
 		split := len(fit_label(tip, width, 16)) - len("…")
 
 		for split > 0 && tip[split] != 32 { split -= 1 }
 
 		if split > 0 {
-			label(40, 113, 16, 0x636366, tip[:split])
-			label(40, 133, 16, 0x636366, fit_label(tip[split + 1:], width, 16))
+			label(40, 109, 16, colors.secondary, tip[:split])
+			label(40, 130, 16, colors.secondary, fit_label(tip[split + 1:], width, 16))
 		} else {
-			label(40, 113, 16, 0x636366, fit_label(tip, width, 16))
+			label(40, 109, 16, colors.secondary, fit_label(tip, width, 16))
 		}
 	}
 
@@ -120,12 +126,12 @@ mac_score_guidance :: proc(w: int, c: jazz.Chord) {
 			notes = notes == "" ?name: fmt.temp("{}  ·  {}", notes, name)
 		}
 	}
-	space := w - 228 - column
+	space := w - 216 - column
 	size  := font.text_width(&surface.fonts, surface.face, 19, notes) > f32(space) ?16: 19
-	label(column, 83, size, p.matched ?0x0066cc: 0x1d1d1f, fit_label(notes, space, size))
+	label(column, 81, size, p.matched ?colors.accent: colors.text, fit_label(notes, space, size))
 	if p.hand != .Left && !p.matched && melody(p.step)[0] != 0 {
 		hint := p.in_french ?"Une note à la fois": "One note at a time"
 		if p.hand == .Both && c.notes[0] != 0 { hint = p.in_french ?"Gardez l’accord enfoncé": "Hold the chord down" }
-		label(column, 113, 16, 0x636366, hint)
+		label(column, 109, 16, colors.secondary, fit_label(hint, space, 16))
 	}
 }

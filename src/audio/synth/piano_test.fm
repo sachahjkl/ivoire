@@ -1,0 +1,40 @@
+#module synth
+
+#import "std:testing"
+
+@(test)
+test_sample_cache_miss :: proc(t: ^testing.T) {
+	// Five milliseconds matches one output buffer. Allow one rounding step above the half-scale ramp.
+	block_frames :: SAMPLE_RATE / 200
+	step_limit :: 0.5 / PAGE_FADE_FRAMES + 0.00001
+	pcm      := [8]i16 {16384, -8192, 16384, -8192, 16384, -8192, 16384, -8192}
+	piano    := Piano_Playback {position = 1, step = 1, frames = 1000}
+	reader   := Piano_Reader {data = &pcm[0], end = piano.frames}
+	previous := read_piano(&piano, &reader, false)
+	testing.expect_value(t, previous, Stereo_Frame {0.5, -0.25})
+
+	// A failed acquisition leaves the reader silent until the next render block.
+	reader.data = nil
+
+	for _ in 0..<block_frames {
+		frame := read_piano(&piano, &reader, false)
+		if !testing.expect(t, abs(frame.left - previous.left) <= step_limit &&
+			abs(frame.right - previous.right) <= step_limit, "A missing page must not cut the waveform.") do return
+		previous = frame
+	}
+
+	testing.expect_value(t, previous, Stereo_Frame {})
+	testing.expect_value(t, piano.position, f64(block_frames + 2))
+
+	for _ in 0..<PAGE_FADE_FRAMES {
+		// Supply the same local cubic window at each frame of the constant fixture.
+		reader = {data = &pcm[0], start = int(piano.position) - 1, end = piano.frames}
+		frame := read_piano(&piano, &reader, false)
+		if !testing.expect(t, abs(frame.left - previous.left) <= step_limit &&
+			abs(frame.right - previous.right) <= step_limit, "A recovered page must not step to full level.") do return
+		previous = frame
+	}
+
+	reader.start = int(piano.position) - 1
+	testing.expect_value(t, read_piano(&piano, &reader, false), Stereo_Frame {0.5, -0.25})
+}

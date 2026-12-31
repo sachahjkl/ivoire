@@ -230,6 +230,13 @@ Trame owns licence verification and storage. Keep signed updates in Settings.
 Never replace a package managed by Nix. Trust only signed releases for
 the matching product and platform. Keep development builds outside automatic installs.
 
+For a future Mac App Store build, use Trame's `store_access` reader with the numeric app ID and
+non-consumable product ID from App Store Connect. Keep the bundle ID `software.froment.ivoire`.
+Only a verified current entitlement can grant Store access. Refresh it on activation and transaction updates.
+Do not convert it into a permanent local key: refunds must take effect after the next verified read.
+Keep Store purchase and restore actions separate from the direct build's trial, Paddle checkout,
+licence files and updater. Never infer a purchase from a local preference or from the installed bundle.
+
 The repertoire combines the bundled lessons and the player's local iReal exports. Parse and index the collection
 on a worker. Index both title and composer. Only display matches for the current query so that
 Enter cannot open a stale result during fast typing. For a search, wait for the local results and
@@ -326,5 +333,6 @@ must leave the previous downloads available.
 - [Score](features/mac-score.md) — Keep notation and practice actions together.
 - [Native toolbar](features/native-toolbar.md) — Route AppKit actions to the piano.
 - [Settings](features/mac-settings.md) — Keep preferences and licence controls outside the instrument.
+- [MIDI and OSC panel](features/mac-ports.md) — Show the virtual MIDI routes, OSC listener and take export.
 - [Audio output](features/audio-darwin.md) — Feed the shared synthesizer into Apple audio devices.
 - [MIDI](features/midi-darwin.md) — Connect instruments through CoreMIDI.

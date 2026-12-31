@@ -363,8 +363,9 @@ licence_status :: proc() -> string {
 
 overlay :: proc(w, h: int) {
 	hit_count = 0
-	x        := (w - 704) / 2
-	height   := p.menu ?book_height(h): 554
+	#if MAC_PIANO { if p.ports { mac_ports_panel(w, h); return } }
+	x      := (w - 704) / 2
+	height := p.menu ?book_height(h): 554
 	if panel.pianos { height = 520 }
 	y := (h - height) / 2
 	shade(0, 0, w, h, 0, 0x00000066, 0x00000088)
@@ -401,7 +402,7 @@ frame :: proc(width, height: int) {
 	if p.piano_cursor != nil { hover_x, hover_y = -1, -1 }
 	c := target()
 	#if MAC_PIANO {
-		rect(0, 0, w, h, 0, 0xf5f5f7)
+		rect(0, 0, w, h, 0, mac_colors().canvas)
 		if !p.free { mac_workshop(w, c) }
 		mac_instrument(w)
 	} else {

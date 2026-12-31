@@ -79,8 +79,8 @@ settings_read :: proc(_: rawptr) {
 	s.files   = prefs_page.program_files(support.PROGRAM, memory = headless)
 	defaults := prefs_page.STANDARD_DEFAULTS
 	defaults.app_name, defaults.theme = "Ivoire", "Champagne"
-	#if target.OS == .Darwin {
-		defaults.theme, defaults.mode = "Silver", "light"
+	#if MAC_PIANO {
+		defaults.theme = "Silver"
 	}
 	defaults.system_title = !INTEGRATED_TITLE
 	defaults.values       = {{prefs_page.LANGUAGE_PREF, "en"}}
@@ -188,6 +188,7 @@ settings_loaded :: proc(_: rawptr, _: u64) {
 		store = {product = product.LICENCE, program = support.PROGRAM}, owner = s.window,
 		name = "Ivoire", vendor = "Froment Software", logo = #load("../web/ivoire.png"),
 	}
+	#if MAC_PIANO { ui.set_logo(&s.state, { options.logo }) }
 	if headless {
 		s.licence.options = options
 		s.licence.read    = true
@@ -213,7 +214,7 @@ settings_loaded :: proc(_: rawptr, _: u64) {
 
 settings_init :: proc(window: ^platform.Window) {
 	settings.window = window
-	#if target.OS != .Darwin {
+	#if !MAC_PIANO {
 		ui.set_app_look(&settings.theme, ui.App_Look {
 				form = {knob = .Keys, shape = ui.Theme_Shape {.Control = 0.21, .Row = 0.22, .Card = 0.38, .Dialog = 0.5,
 						.Menu = 0.32, .Tooltip = 0.24, .Scroll_Thumb = 2, .Scroll_Arrow = 1}},
@@ -285,7 +286,7 @@ settings_boxes :: proc(s: ^Settings) {
 	escape := !ui.file_dialog_shown(&s.state) && (desk ?
 		!s.licence.confirm && ui.key_press(.Escape): prefs_page.escape_leaves(&s.page))
 	leave := escape || ui.key_press(desk ? .L: .Comma, {.Ctrl})
-	#if target.OS == .Darwin {
+	#if MAC_PIANO {
 		// AppKit owns the caption. Keep navigation in the content area.
 		ui.next({width = ui.fill(), height = ui.px(ui.font_size() * 3.2)})
 		if ui.row(.Center, id = "###settings_navigation") {
@@ -342,7 +343,7 @@ settings_boxes :: proc(s: ^Settings) {
 		themes = collections.to_slice(&s.themes.all), themes_light = s.shown.light, themes_file = &s.themes,
 		icon_font = ui.lucide_icons(), search_icon = lucide.SEARCH, reset_icon = lucide.ROTATE_CCW,
 	}
-	#if target.OS == .Darwin {
+	#if MAC_PIANO {
 		pages := SETTINGS_PAGES
 		pages[0], pages[1] = pages[1], pages[0]
 		pages[0].names     = {prefs_page.LANGUAGE_PREF, AZERTY_PREF, VOLUME_PREF, prefs_page.FILE_DIALOG_PREF}
@@ -431,6 +432,44 @@ wait_for_licence :: proc(s: ^Settings) {
 	assert(!s.licence.busy && s.licence.read)
 }
 
+test_mac_licence :: proc(s: ^Settings) -> bool {
+	// Bound worker completion on a busy CI runner. A missing logo must fail the test.
+	LOGO_TIMEOUT_MS :: 5000
+	deadline := now_ms() + LOGO_TIMEOUT_MS
+
+	for !ui.logo_ready(&s.state) && now_ms() < deadline {
+		if ui.posts_pending(&s.state) { ui.drain_posts(&s.state) }
+		threads.yield()
+	}
+
+	if !ui.logo_ready(&s.state) do return false
+	previous_access, previous_screen := access, p.screen
+	defer {
+		config.reset(&s.prefs, prefs_page.MODE_PREF)
+		access, p.screen = previous_access, previous_screen
+	}
+	access, p.screen = .Expired, .Licence
+	output := os.get_env("IVOIRE_TEST_IMAGES", context.allocator)
+	defer memory.free(output, context.allocator)
+
+	for mode in ["light", "dark"] {
+		if config.set_string(&s.prefs, prefs_page.MODE_PREF, mode) != .None || s.shown.light != (mode == "light") do return false
+		// paint_frame clears the temporary allocator after each frame.
+		path := ""
+		if output != "" { path = fmt.to_string("{}/licence-{}.png", output, mode, allocator = context.allocator) }
+		defer memory.free(path, context.allocator)
+		if !render_offscreen(path, MINIMUM_SIZE) do return false
+		logo   := ui.box_find(&s.state, "licence_logo")
+		name   := ui.box_find(&s.state, "licence_name")
+		field  := ui.box_find(&s.state, "licence_key")
+		action := ui.box_find(&s.state, "licence_site")
+		if logo == nil || name == nil || field == nil || action == nil do return false
+		if logo.rect.max.y > name.rect.min.y || name.rect.max.y > field.rect.min.y || action.rect.max.y > f32(MINIMUM_SIZE.y) do return false
+	}
+
+	return true
+}
+
 test_settings :: proc() -> bool {
 	s := &settings
 	#if !INTEGRATED_TITLE {
@@ -438,6 +477,7 @@ test_settings :: proc() -> bool {
 		if !config.bool_of(&s.prefs, prefs_page.SYSTEM_TITLE_PREF) do return false
 	}
 	if s.files.prefs != "" || !s.ready do return false
+	#if MAC_PIANO { if !test_mac_licence(s) do return false }
 	#if target.OS == .Darwin {
 		if !test_licence_contrast() do return false
 	}
@@ -487,7 +527,7 @@ test_settings :: proc() -> bool {
 	s.licence.status = {registered = true, licence = {name = "Test", edition = product.SUPPORTER}}
 	render_piano(MINIMUM_SIZE, layout, false)
 	s.licence.status = {}
-	#if target.OS == .Darwin {
+	#if MAC_PIANO {
 		if ui.box_find(&s.state, "licence_receipt") == nil do return false
 		if ui.licence_card_look(&s.state, "licence_card").found do return false
 	} else {

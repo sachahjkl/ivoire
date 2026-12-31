@@ -17,6 +17,60 @@ test_supplied_steinway :: proc(t: ^testing.T) {
 }
 
 @(test)
+test_steinway_pcm_block_boundaries :: proc(t: ^testing.T) {
+	synth.open_piano()
+	if !synth.instrument_available(synth.STEINWAY) do return
+	// Use 5 ms buffers. Hold through the first decode boundary and capture 100 ms of release.
+	block_frames :: synth.SAMPLE_RATE / 200
+	hold_frames :: 51 * block_frames
+	total_frames :: hold_frames + 20 * block_frames
+	continuous, blocked: synth.Synth
+	synth.start_voice(&continuous, 69, 100, synth.STEINWAY)
+	blocked = continuous
+	reference, wave: [total_frames]synth.Stereo_Frame
+
+	synth.render_offline(&continuous, reference[:hold_frames], 100)
+	held := continuous
+	synth.release_voice(&continuous, 69)
+	synth.render_offline(&continuous, reference[hold_frames:], 100)
+
+	for start := 0; start < len(wave); start += block_frames {
+		if start == hold_frames do synth.release_voice(&blocked, 69)
+		synth.render_offline(&blocked, wave[start:start + block_frames], 100)
+	}
+
+	// Compare every sample through the first decode page boundary and the key release.
+	if !testing.expect(t, wave == reference, "Mixer blocks must not change the sampled waveform.") do return
+	testing.expect_value(t, wave[0], synth.Stereo_Frame {})
+	// Ignore the first millisecond of the hammer attack. Require energy above the silence floor.
+	silence_floor :: 0.0001
+	testing.expect(t, energy(wave[synth.SAMPLE_RATE / 1000:block_frames]) > silence_floor, "The attack must start in the first block.")
+	testing.expect(t, energy(wave[hold_frames:hold_frames + block_frames]) > silence_floor, "Release must leave a tail.")
+	testing.expect(t, energy(wave[8000:10000]) > 0.001, "The recording must continue past the first page.")
+	held_next: [1]synth.Stereo_Frame
+	synth.render_offline(&held, held_next, 100)
+	testing.expect_value(t, wave[hold_frames], held_next[0])
+}
+
+@(test)
+test_organ_full_volume_limiter :: proc(t: ^testing.T) {
+	mixer: synth.Synth
+
+	for note in 24..<88 do synth.start_voice(&mixer, note, 127, synth.ORGAN)
+
+	wave: [2400]synth.Stereo_Frame
+	synth.render_offline(&mixer, wave, 100)
+	peak: f32
+
+	for frame in wave {
+		if !testing.expect(t, abs(frame.left) <= 1 && abs(frame.right) <= 1, "The output stays in full scale.") do return
+		peak = max(peak, max(abs(frame.left), abs(frame.right)))
+	}
+
+	testing.expect(t, peak > 0.75, "The chord must reach the limiter.")
+}
+
+@(test)
 test_acoustic_registers :: proc(t: ^testing.T) {
 	synth.open_piano()
 	voices := [4]int {synth.STEINWAY, synth.YAMAHA, synth.KNIGHT, synth.KAWAI}

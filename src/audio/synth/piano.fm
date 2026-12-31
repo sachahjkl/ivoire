@@ -14,7 +14,9 @@ KAWAI :: 5
 Piano_Playback :: struct {
 	recording: u32,
 	position, step, gain: f64,
-	frames, decay:        int,
+	frames, decay, fade:  int,
+	last, bridge:         Stereo_Frame,
+	missing: bool,
 }
 
 @(private)
@@ -26,6 +28,10 @@ Piano_Reader :: struct {
 
 @(private)
 STRIKES :: [26, 32, 37, 42, 47, 52, 58, 64, 71, 79, 87, 95, 103, 111, 119, 127]
+
+// One millisecond smooths a late page without delaying the voice or its next buffer.
+@(private)
+PAGE_FADE_FRAMES :: SAMPLE_RATE / 1000
 
 open_piano :: proc(data: string = "") {
 	bank.open(data)
@@ -69,8 +75,12 @@ take :: proc(instrument, note, layer: int) -> Piano_Playback {
 	if recording.id == 0 do return {}
 	pitch := f64(note - key) / 12 + f64(recording.cents) / 1200
 	return {
-		recording.id, 1, f64(recording.rate) / SAMPLE_RATE * math.pow_f64(2, pitch),
-		math.pow_f64(10, f64(recording.level) / 2000), recording.frames, recording.decay,
+		recording = recording.id,
+		position  = 1,
+		step      = f64(recording.rate) / SAMPLE_RATE * math.pow_f64(2, pitch),
+		gain      = math.pow_f64(10, f64(recording.level) / 2000),
+		frames    = recording.frames,
+		decay     = recording.decay,
 	}
 }
 
@@ -103,9 +113,26 @@ read_piano :: proc(p: ^Piano_Playback, reader: ^Piano_Reader, wait: bool) -> Ste
 		reader.start = leftmost / bank.PAGE_FRAMES * bank.PAGE_FRAMES
 		reader.end   = reader.start + bank.PAGE_FRAMES
 	}
-	if reader.data == nil do return {}
-	at := (index - reader.start) * 2
-	return {scale * cubic(reader.data, at, t), scale * cubic(reader.data, at + 1, t)}
+	missing := reader.data == nil
+	if missing != p.missing {
+		// The sound clock cannot stop for the decoder.
+		p.missing = missing
+		p.bridge  = p.last
+		p.fade    = PAGE_FADE_FRAMES
+	}
+	wave: Stereo_Frame
+	if !missing {
+		at  := (index - reader.start) * 2
+		wave = {scale * cubic(reader.data, at, t), scale * cubic(reader.data, at + 1, t)}
+	}
+	if p.fade > 0 {
+		weight     := f32(p.fade) / PAGE_FADE_FRAMES
+		wave.left  += weight * (p.bridge.left - wave.left)
+		wave.right += weight * (p.bridge.right - wave.right)
+		p.fade     -= 1
+	}
+	p.last = wave
+	return wave
 }
 
 @(private)
