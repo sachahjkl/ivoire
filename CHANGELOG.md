@@ -2,6 +2,16 @@
 
 This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and semantic versioning.
 
+## [0.4.0] - 2026-12-31 18:16
+
+### Added
+- **Development credit.** Every page of the Ivoire website shows “Developed in France” next to Froment Software.
+- **Signed Apple Silicon updates.** Install updates from Settings and restart Ivoire to open the new app.
+- **Pinch to zoom the piano.** Spread two fingers over the keys or score to enlarge them. Pinch inward to see the whole piano again.
+
+### Fixed
+- **Responsive closing on macOS.** Ivoire keeps macOS responsive while it finishes update cleanup and saves your settings.
+
 ## [0.3.3] - 2026-12-31 11:04
 
 ### Fixed
@@ -153,6 +163,7 @@ The Songbook identifies chord studies, adaptations and written melodies. Chord s
 - **Songbook phrasing.** Search results put imported charts before short exercises. Imported changes follow the bar and meter. Shared chord tones can ring across changes. The right-hand study varies with the harmony.
 - **Space now toggles Sustain.** Tap Space again or click the switch to release the pedal. A blue line marks notes that the pedal holds.
 
+[0.4.0]: https://github.com/sachahjkl/ivoire/releases/tag/v0.4.0
 [0.3.3]: https://github.com/sachahjkl/ivoire/releases/tag/v0.3.3
 [0.3.2]: https://github.com/sachahjkl/ivoire/releases/tag/v0.3.2
 [0.3.1]: https://github.com/sachahjkl/ivoire/releases/tag/v0.3.1
