@@ -34,6 +34,11 @@ The red felt runs behind the case cheeks and lies over the key pivots. Draw it l
 individual key shadows never break its edge. Fade the contact shadow across the entire bed.
 Let Trame own the window zoom. Apply it once, alongside DPI, to the drawing, pointer and
 caption regions. Keep the full keyboard visible when the window manager limits the size.
+Pinch the playing surface independently of the window scale. Keep the note under the fingers
+fixed until an edge limits the view. Pinching back to fit must remove all displacement.
+Keep the header and overlays at their original scale. Anchor the register menu to its moving key.
+Map the pointer through the inverse drawing transform. Keep the mapping stable during a drag.
+Ignore pinches over menus and settings. Never store this temporary view in preferences.
 Light the controls from above. Dark cuts in ivory catch a bright lower lip. Raise the gold
 lettering above the dark keys. Use Source Sans 3 Semibold for the controls so small counters
 stay open. Keep Cormorant on the score. Bake the bevels and reflections of the fixed Cinzel

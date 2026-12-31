@@ -226,6 +226,79 @@ test_piano_selector :: proc() -> bool {
 	return !category_menu.open
 }
 
+test_pinch :: proc() {
+	before := p
+	defer {
+		pointer(-1, -1, false)
+		p = before
+		ui.preview_reset(&piano_view)
+	}
+	size   := [1200, 825]
+	layout := layout_for(size, 1.25)
+	p.free  = false
+	render_piano(size, layout, false)
+	k  := key_box(0, true)
+	at := [2]f32 {f32(k.x + 3), f32(k.y + 8)}
+	e  := platform.Event {kind = .Scroll, pos = at * layout.scale, pinch_scale = 1.5, mods = {.Ctrl}}
+	assert(!route_zoom(&settings.state, e, size))
+	assert(!pinch_piano(layout, {kind = .Scroll, pos = e.pos, delta = {0, 1}}))
+	#if !MAC_PIANO {
+		assert(!pinch_piano(layout, {kind = .Scroll, pos = {360, 30}, pinch_scale = 2}))
+	}
+	assert(pinch_piano(layout, e))
+	e.pinch_scale = 2
+	assert(pinch_piano(layout, e) && piano_view.zoom == 3)
+	render_piano(size, layout, false)
+	fixed := piano_position(layout, e.pos)
+	assert(abs(fixed.x - at.x) < 0.001 && abs(fixed.y - at.y) < 0.001)
+	x, y := pointer_cell(piano_position(layout, e.pos + [2]f32 {15, 15}))
+	assert(x == k.x + 7 && y == k.y + 12)
+	pointer(x, y, true)
+	assert(p.mouse == k.pitch && !pinch_piano(layout, e))
+	x, y = pointer_cell(piano_position(layout, {e.pos.x, -1}))
+	pointer(x, y, true)
+	assert(dragging && p.mouse == 0)
+	pointer(x, y, false)
+	assert(!dragging && p.mouse == 0)
+	p.menu = true
+	assert(!pinch_piano(layout, e) && piano_position(layout, e.pos) == at)
+	p.menu  = false
+	p.ports = true
+	assert(!pinch_piano(layout, e))
+	p.ports  = false
+	p.screen = .Settings
+	assert(!pinch_piano(layout, e))
+	p.screen       = .Piano
+	p.piano_cursor = 0
+	render_piano(size, layout, false)
+	assert(!pinch_piano(layout, e))
+	row := [2]f32 {REGISTER_X + 10, f32(piano_popup_row_top(0) + 8)}
+	pos := (row + register_offset(layout.size)) * layout.scale
+	assert(piano_position(layout, pos) == row)
+	pointer(800, 200, true)
+	pointer(800, 200, false)
+	assert(p.piano_cursor == nil && piano_position(layout, e.pos) == fixed)
+	e.pinch_scale = 0.25
+	assert(pinch_piano(layout, e))
+	assert(piano_view.zoom == 1 && piano_view.pan == {} && piano_position(layout, e.pos) == at)
+	assert(!pinch_piano(layout, e))
+	volume: Hit
+
+	for h in hits[:hit_count] {
+		if h.action == .Volume && dial_hit(h) { volume = h; break }
+	}
+
+	assert(volume.w > 0)
+	e.pos         = [2]f32 {f32(volume.x + volume.w / 2), f32(volume.y + 10)} * layout.scale
+	e.pinch_scale = 2
+	assert(pinch_piano(layout, e))
+	x, y = pointer_cell(piano_position(layout, e.pos))
+	pointer(x, y, true)
+	assert(dial_drag != nil && !pinch_piano(layout, e))
+	pointer(x, y, false)
+	assert(dial_drag == nil)
+}
+
 test_window_zoom :: proc() -> bool {
 	state: ui.State
 	ui.init(&state, &surface.fonts, &search.theme)

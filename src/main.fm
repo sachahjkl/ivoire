@@ -65,7 +65,7 @@ layout_for :: proc(pixels: [2]int, dpi_scale: f32 = 1, zoom: f32 = 1) -> Layout 
 // The piano owns the transform, including the embedded text field.
 route_zoom :: proc(state: ^ui.State, event: platform.Event, pixels: [2]int, visible: f32 = 0) -> bool {
 	if event.kind == .Scroll {
-		if .Ctrl not_in event.mods do return false
+		if event.pinch_scale > 0 || .Ctrl not_in event.mods do return false
 	} else if event.kind != .Key_Press || ui.zoom_key_action(event.key, event.mods) == .None {
 		return false
 	}
@@ -145,6 +145,7 @@ window_loop :: proc(window: ^platform.Window) {
 	selector_open := false
 	platform.show_window(window)
 	left_down := false
+	pointer_pixels: Maybe([2]f32)
 	title_pressed: Maybe(platform.Caption_Button)
 	focused := window.focused
 	last_size: [2]int
@@ -189,6 +190,13 @@ window_loop :: proc(window: ^platform.Window) {
 				drop_export(window)
 				continue
 			}
+			if event.kind == .Scroll && event.pinch_scale != 0 {
+				if !left_down && title_pressed == nil && window.size.x > 0 && window.size.y > 0 && pinch_piano(layout, event) {
+					pointer_pixels = event.pos
+					next_frame     = 0
+				}
+				continue
+			}
 			if route_zoom(zoom_state, event, pixels, layout.scale / window.dpi_scale) {
 				dial_drag    = nil
 				zoom_changed = true
@@ -200,17 +208,22 @@ window_loop :: proc(window: ^platform.Window) {
 				next_frame       = 0
 				continue
 			}
-			logical     := event
-			logical.pos /= layout.scale
+			#partial switch event.kind {
+			case .Mouse_Move, .Mouse_Press, .Mouse_Release:
+				if event.lost { pointer_pixels = nil } else { pointer_pixels = event.pos }
+			case .Frame_Press, .Mouse_Leave: pointer_pixels = nil
+			}
+			logical    := event
+			logical.pos = piano_position(layout, event.pos)
 			if route_search(logical, layout.size) {
 				#partial switch event.kind {
 				case .Mouse_Press, .Mouse_Release:
 					left_down    = event.kind == .Mouse_Press && !event.lost
 					pointer_down = left_down
 					if !left_down { dial_drag = nil }
-					hover_x, hover_y = int(math.floor(logical.pos.x)), int(math.floor(logical.pos.y))
+					hover_x, hover_y = pointer_cell(logical.pos)
 				case .Mouse_Move:
-					hover_x, hover_y = int(math.floor(logical.pos.x)), int(math.floor(logical.pos.y))
+					hover_x, hover_y = pointer_cell(logical.pos)
 				case .Mouse_Leave:
 					hover_x, hover_y = -1, -1
 				}
@@ -222,8 +235,7 @@ window_loop :: proc(window: ^platform.Window) {
 				!(p.piano_cursor != nil && (event.key == .Up || event.key == .Down)) {continue}
 				if code := piano_key_code(event.key); code != 0 { key(code, event.kind == .Key_Press) }
 			case .Mouse_Press, .Mouse_Release:
-				pos  := event.pos / layout.scale
-				x, y := int(math.floor(pos.x)), int(math.floor(pos.y))
+				x, y := pointer_cell(logical.pos)
 				if event.button != .Left {
 					if p.piano_cursor != nil && event.kind == .Mouse_Press {
 						hover_x, hover_y = x, y
@@ -243,7 +255,7 @@ window_loop :: proc(window: ^platform.Window) {
 					pointer(x, y, left_down)
 					continue
 				}
-				button := title_button_at(layout.size.x, pos)
+				button := title_button_at(layout.size.x, event.pos / layout.scale)
 				if !platform.is_integrated_title(window) { button = nil }
 				if event.kind == .Mouse_Press && button != nil {
 					title_pressed = button
@@ -262,9 +274,13 @@ window_loop :: proc(window: ^platform.Window) {
 				pointer(x, y, left_down)
 			case .Scroll:
 				if p.menu { scroll_book(event.delta.y) }
-				else { dial_scroll(int(logical.pos.x), int(logical.pos.y), -event.delta.y) }
+				else {
+					x, y := pointer_cell(logical.pos)
+					dial_scroll(x, y, -event.delta.y)
+				}
 			case .Mouse_Move:
-				pointer(int(math.floor(event.pos.x / layout.scale)), int(math.floor(event.pos.y / layout.scale)), left_down)
+				x, y := pointer_cell(logical.pos)
+				pointer(x, y, left_down)
 			case .Mouse_Leave:
 				pointer(-1, -1, left_down)
 			case .Frame_Press:
@@ -279,12 +295,14 @@ window_loop :: proc(window: ^platform.Window) {
 			if dispatch_native_toolbar(native_toolbar) { next_frame = 0 }
 		}
 		if p.screen != .Piano {
-			left_down     = false
-			title_pressed = nil
+			left_down      = false
+			title_pressed  = nil
+			pointer_pixels = nil
 		}
 		if focused && !window.focused {
-			left_down     = false
-			title_pressed = nil
+			pointer_pixels = nil
+			left_down      = false
+			title_pressed  = nil
 			blur()
 		}
 		focused = window.focused
@@ -316,6 +334,10 @@ window_loop :: proc(window: ^platform.Window) {
 			if settings_built {
 				build_settings(window.size.x > 0 && window.size.y > 0 ?window.size: pixels, settings_events)
 			}
+		}
+		// A menu can close without a pointer event. Refresh hover without replaying a press.
+		if pos, known := pointer_pixels.?; known && p.screen == .Piano {
+			hover_x, hover_y = pointer_cell(piano_position(layout, pos))
 		}
 		repaint := platform.take_paint_request(window)
 		visible := window.size.x > 0 && window.size.y > 0 && !platform.is_minimized(window)
@@ -502,6 +524,7 @@ run :: proc(options: Options) -> bool {
 			render_piano(MINIMUM_SIZE, layout, false)
 			activate(.Close, 0)
 			#if MAC_PIANO { if !check_mac_ports() do return false }
+			test_pinch()
 			if !test_dials() {
 				_ = os.write_standard_error("Ivoire: dial check failed.\n")
 				return false

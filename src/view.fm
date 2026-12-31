@@ -400,14 +400,26 @@ frame :: proc(width, height: int) {
 	hit_count = 0
 	pointer_x, pointer_y := hover_x, hover_y
 	if p.piano_cursor != nil { hover_x, hover_y = -1, -1 }
-	c := target()
+	c         := target()
+	dc        := &surface.drawing
+	magnified := piano_view.zoom > 1
+	if magnified {
+		#if !MAC_PIANO {
+			draw.push_clip(dc, box(0, 0, w, PIANO_TOP))
+			cabinet(w, h)
+			header(w)
+			draw.pop_clip(dc)
+		}
+		draw.push_clip(dc, box(0, PIANO_TOP, w, h - PIANO_TOP))
+		draw.push_transform(dc, piano_transform({w, h}))
+	}
 	#if MAC_PIANO {
 		rect(0, 0, w, h, 0, mac_colors().canvas)
 		if !p.free { mac_workshop(w, c) }
 		mac_instrument(w)
 	} else {
 		cabinet(w, h)
-		header(w)
+		if !magnified { header(w) }
 		if !p.free { workshop(w, c) }
 		toolbar(w)
 	}
@@ -423,11 +435,17 @@ frame :: proc(width, height: int) {
 	if !headless && at - p.boot > 2000 && !audio.available() { status = i18n.tr("Audio output unavailable") }
 	#if MAC_PIANO { mac_footer(w, h, status) }
 	else { piano_footer(w, h, status) }
+	if magnified {
+		draw.pop_transform(dc)
+		draw.pop_clip(dc)
+	}
 	hover_x, hover_y = pointer_x, pointer_y
 	if p.menu || p.ports { overlay(w, h) }
 	if cursor, open := p.piano_cursor.?; open {
+		if magnified { draw.push_transform(dc, draw.affine_translate(register_offset({ w, h }))) }
 		#if MAC_PIANO { mac_piano_selector(cursor) }
 		else { paint_piano_selector(cursor) }
+		if magnified { draw.pop_transform(dc) }
 	}
 }
 

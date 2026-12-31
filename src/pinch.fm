@@ -1,0 +1,67 @@
+#module main
+
+#import "std:math"
+#import "trame:draw"
+#import "trame:platform"
+#import "trame:ui"
+
+PIANO_TOP :: MAC_PIANO ?0: 59
+piano_view := ui.Preview {zoom = 1}
+
+piano_extent :: proc(size: [2]int) -> [2]f32 {
+	return {f32(size.x), f32(size.y - PIANO_TOP)}
+}
+
+piano_transform :: proc(size: [2]int) -> draw.Affine {
+	z := piano_view.zoom
+	if z == 1 do return draw.AFFINE_IDENTITY
+	view   := piano_extent(size)
+	center := view * 0.5 + [2]f32 {0, PIANO_TOP}
+	pan    := ui.preview_pan_clamp(piano_view.pan, view * z, view)
+	return draw.affine_from_xform({scale = z, offset = center * (1 - z) + pan})
+}
+
+pinch_piano :: proc(layout: Layout, event: platform.Event) -> bool {
+	if event.kind != .Scroll || !(event.pinch_scale > 0 && event.pinch_scale < 1000) || dial_blocked() ||
+	pointer_down || dragging || dial_drag != nil || layout.scale <= 0 do return false
+	view := piano_extent(layout.size)
+	at   := event.pos / layout.scale - [2]f32 {0, PIANO_TOP}
+	if at.x < 0 || at.y < 0 || at.x >= view.x || at.y >= view.y do return false
+	before := piano_view.zoom
+	z      := clamp(before * event.pinch_scale, 1, 4)
+	if z == before do return false
+	if z == 1 {
+		ui.preview_reset(&piano_view)
+	} else {
+		piano_view.pan = ui.preview_pan_clamp(piano_view.pan, view * before, view)
+		ui.preview_zoom_to(&piano_view, z, 1, 4, at - view * 0.5)
+		piano_view.pan = ui.preview_pan_clamp(piano_view.pan, view * z, view)
+	}
+	return true
+}
+
+// The register key can be partly outside the view. Keep all menu rows reachable.
+register_offset :: proc(size: [2]int) -> [2]f32 {
+	origin := [2]f32 {REGISTER_X, f32(piano_popup_top())}
+	at     := draw.affine_apply(piano_transform(size), origin)
+	at.x    = clamp(at.x, 0, f32(size.x - PIANO_POPUP_WIDTH))
+	at.y    = clamp(at.y, PIANO_TOP, f32(size.y - piano_popup_height()))
+	return at - origin
+}
+
+piano_position :: proc(layout: Layout, pixels: [2]f32) -> [2]f32 {
+	pos := pixels / layout.scale
+	if piano_view.zoom == 1 || p.menu || p.ports do return pos
+	if p.piano_cursor != nil do return pos - register_offset(layout.size)
+	// A captured dial keeps its coordinate system even when it crosses the header.
+	if dial_drag == nil && (pos.y < PIANO_TOP || pos.x < 0 || pos.x >= f32(layout.size.x) || pos.y >= f32(layout.size.y)) {
+		return pos
+	}
+	inverse, ok := draw.affine_inverse(piano_transform(layout.size))
+	if !ok do return pos
+	return draw.affine_apply(inverse, pos)
+}
+
+pointer_cell :: proc(pos: [2]f32) -> (int, int) {
+	return int(math.floor(pos.x)), int(math.floor(pos.y))
+}
