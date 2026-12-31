@@ -470,6 +470,25 @@ test_mac_licence :: proc(s: ^Settings) -> bool {
 	return true
 }
 
+test_appearance_save :: proc(s: ^Settings, path: string) -> bool {
+	config.user_writer_start(&s.writer, &s.prefs, path)
+	defer config.reset(&s.prefs, prefs_page.THEME_PREF)
+	defer config.reset(&s.prefs, ZOOM_PREF)
+	defer config.user_writer_stop(&s.writer, &s.prefs)
+
+	for name in ["Champagne", "Silver", "Champagne"] {
+		if config.set_string(&s.prefs, prefs_page.THEME_PREF, name) != .None do return false
+		config.user_writer_save(&s.writer, &s.prefs)
+		if !route_zoom(&s.state, { kind = .Key_Press, key = .Equal, mods = { .Ctrl } }, WINDOW_SIZE) do return false
+		if ui.zoom(&s.state) <= 1 do return false
+		config.set_float(&s.prefs, ZOOM_PREF, f64(ui.zoom(&s.state)))
+		config.user_writer_save(&s.writer, &s.prefs)
+		render_piano(WINDOW_SIZE, layout_for(WINDOW_SIZE, 1, ui.zoom(&s.state)), false)
+	}
+
+	return !config.user_writer_failed(&s.writer)
+}
+
 test_settings :: proc() -> bool {
 	s := &settings
 	#if !INTEGRATED_TITLE {
@@ -477,6 +496,10 @@ test_settings :: proc() -> bool {
 		if !config.bool_of(&s.prefs, prefs_page.SYSTEM_TITLE_PREF) do return false
 	}
 	if s.files.prefs != "" || !s.ready do return false
+	if path := os.get_env("IVOIRE_TEST_PREFS", context.allocator); path != "" {
+		defer memory.free(path)
+		if !test_appearance_save(s, path) do return false
+	}
 	#if MAC_PIANO { if !test_mac_licence(s) do return false }
 	#if target.OS == .Darwin {
 		if !test_licence_contrast() do return false

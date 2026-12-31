@@ -22,3 +22,6 @@ If a later frame has no input, use current preferences and window geometry to bu
 
 On Apple Silicon, check the offscreen Licence frame in both modes. Use an unregistered trial state and in-memory preferences.
 Check the page colour and the contrast of the title and body text in the rendered pixels.
+
+Exercise theme and zoom changes with a temporary preferences file on the isolated runner.
+The in-memory profile skips the writer that runs after a player changes either setting.

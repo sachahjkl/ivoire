@@ -67,7 +67,13 @@ jobs:
           export HOME
           mkdir -p build/appearance
           export IVOIRE_TEST_IMAGES="$PWD/build/appearance"
-          ./build/ivoire --test
+          export IVOIRE_TEST_PREFS="$HOME/appearance.prefs"
+          if ! ./build/ivoire --test; then
+            lldb --batch -o run -k 'thread backtrace all' -- ./build/ivoire --test
+            exit 1
+          fi
+          grep -q '^appearance\.theme[[:space:]]Champagne$' "$IVOIRE_TEST_PREFS"
+          grep -q '^appearance\.zoom[[:space:]]1\.' "$IVOIRE_TEST_PREFS"
           ./build/ivoiretool prepare-resources
       - uses: ./ext/trame/.github/actions/package-darwin
         timeout-minutes: 20
