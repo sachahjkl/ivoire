@@ -1,0 +1,29 @@
+#module main
+
+fmt :: #import "std:format"
+#import "std:os"
+#import "std:path"
+#import "std:strings"
+#import "trame:cli"
+#import "trame:fsx"
+#import "trame:process"
+
+libc :: #foreign "System"
+@(default_calling_convention = "c", private)
+#foreign libc {
+	getppid :: proc() -> i32 ---
+}
+
+// Report before opening a window or reading the runner's settings.
+handle_restart_proof :: proc(raw: []string) -> bool {
+	args := cli.launch_arguments(raw)
+	if len(args) == 0 || args[0] != "--test-restart-proof" do return false
+	if len(args) != 2 || !path.is_absolute(args[1]) || !strings.has_prefix(path.base_name(args[1]), "ivoire-restart-") do os.exit(2)
+	dir, err := os.lstat(args[1], context.temp_allocator)
+	if err != .None || !dir.is_dir || dir.mode != { .Read_User, .Write_User, .Execute_User } do os.exit(2)
+	executable := process.executable_path()
+	if executable == "" do os.exit(1)
+	proof := fmt.temp("{} {}\n", getppid(), executable)
+	if !fsx.write_atomic(fsx.path_join(args[1], "started"), transmute([]byte) proof) do os.exit(1)
+	return true
+}

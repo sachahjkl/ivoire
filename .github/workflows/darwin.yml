@@ -75,6 +75,12 @@ jobs:
           grep -q '^appearance\.theme[[:space:]]Champagne$' "$IVOIRE_TEST_PREFS"
           grep -q '^appearance\.zoom[[:space:]]1\.' "$IVOIRE_TEST_PREFS"
           ./build/ivoiretool prepare-resources
+      - name: Test the final settings write on shutdown
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          ./build/ivoiretool test-shutdown 2>&1 | tee "$RUNNER_TEMP/ivoire-shutdown.log"
+          grep -Fx 'PASS 1 FAIL 0 TOTAL 1' "$RUNNER_TEMP/ivoire-shutdown.log"
       - uses: ./ext/trame/.github/actions/package-darwin
         timeout-minutes: 20
         with:
@@ -87,6 +93,7 @@ jobs:
           launch-test: --test
           window-test: "true"
           window-screenshot: "true"
+          installed-document: build/ivoiretool
       - name: Verify the embedded sample bank and notices
         run: |
           set -euo pipefail

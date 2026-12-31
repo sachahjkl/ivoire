@@ -546,6 +546,9 @@ run :: proc(options: Options) -> bool {
 }
 
 main :: proc() {
+	#if build_target.OS == .Darwin {
+		if handle_restart_proof(os.args[1:]) do return
+	}
 	if len(os.args) == 2 && os.args[1] == "--version" {
 		_ = os.write_standard_output("ivoire " + product.VERSION + "\n")
 		return

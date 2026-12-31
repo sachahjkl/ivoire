@@ -11,6 +11,10 @@ Use the version in the DMG name for signed releases. Keep published tag assets a
 Keep manual installation available alongside signed updates.
 The version query must run before device discovery and window creation.
 Offscreen tests use the Metal device because macOS has no software Metal adapter.
+Run the settings shutdown regression on the test process's main thread. The shutdown pump requires AppKit there.
+After Trame tests the installed window, relaunch the same private DMG copy with `setup.launch`.
+Keep the caller alive while the relaunched process reports its executable path and launchd parent.
+Use Trame's bounded bundle probe so the restart check needs no desktop input or separate DMG installation.
 
 Stage the bank as a regular file in `build/resources` so the bundle works away from the build machine.
 Share the Linux licence list and directory layout. Keep Trame's licence and notices together under `licenses/trame`.

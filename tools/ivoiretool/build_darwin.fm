@@ -2,9 +2,18 @@
 
 fmt :: #import "std:format"
 #import "std:os"
+time :: #import "std:temporal"
 toolbox :: #import "trame:toolbox"
+#import "trame:setup"
+
+SHUTDOWN_TEST :: "build/ivoire-shutdown-test"
 
 run_darwin :: proc(trame: string, args: []string) -> bool {
+	if args[0] == "installed-document" && len(args) == 3 do return test_installed_restart(args[1], args[2])
+	if args[0] == "test-shutdown" && len(args) == 1 {
+		if !build_app(trame, release = false, shutdown = true) do return false
+		return execute({"env", "FORMULA_TEST_FILTER=settings_shutdown_preserves_final_write_after_retry", SHUTDOWN_TEST}, 30 * time.Second)
+	}
 	if args[0] == "prepare-resources" && len(args) == 1 {
 		bank := audio_bank() or_return
 		directory :: "build/resources"
@@ -15,12 +24,12 @@ run_darwin :: proc(trame: string, args: []string) -> bool {
 		mode := len(args) == 2 ?args[1]: "debug"
 		if mode == "debug" || mode == "release" do return build_app(trame, mode == "release")
 	}
-	_ = os.write_standard_error("Usage : ivoiretool build [debug|release] | prepare-resources | banks | split-banks SOURCE DEST\n")
+	_ = os.write_standard_error("Usage : ivoiretool build [debug|release] | test-shutdown | prepare-resources | banks | split-banks SOURCE DEST\n")
 	os.exit(2)
 	return false
 }
 
-build_app :: proc(trame: string, release: bool) -> bool {
+build_app :: proc(trame: string, release: bool, shutdown: bool = false) -> bool {
 	project := toolbox.Project {
 		name = "ivoire", src = "src", program = PROGRAM, toolkit = trame,
 		defines = {development_define(!release)},
@@ -49,11 +58,32 @@ build_app :: proc(trame: string, release: bool) -> bool {
 			"-std=c11", release ?"-O2": "-O0", "-c", DECODER_SOURCE, "-o", decoder}) do return false
 
 	return toolbox.formula_build_exe({
-			pkg = project.src, out = PROGRAM, target = "darwin", .release,
+			pkg = project.src, out = shutdown ?SHUTDOWN_TEST: PROGRAM, target = "darwin", .release, test = shutdown,
 			collections = toolbox.project_collections(project),
 			defines     = toolbox.project_defines(project, .Darwin, linked = true),
 			link_native = true, extra_libs = {decoder, output, toolbar},
 			extra_link_flags = {"-framework", "AudioToolbox", "-framework", "CoreAudio", "-framework", "CoreMIDI",
 				"-framework", "IOKit", "-lobjc"},
 		}, {echo = true})
+}
+
+test_installed_restart :: proc(bundle, root: string) -> bool {
+	a   := context.temp_allocator
+	dir := os.make_directory_temp(root, "ivoire-restart-*", a) or { return false }
+	defer _ = os.remove_all(dir)
+	executable := fmt.temp("{}/Contents/MacOS/ivoire", bundle)
+	report     := fmt.temp("{}/started", dir)
+	expected   := fmt.temp("1 {}", executable)
+	Request :: struct { executable, directory: string }
+	request := Request {executable, dir}
+	relaunch :: proc(user: rawptr) -> bool {
+		request := (^Request)(user)
+		return setup.launch(request.executable, {"--test-restart-proof", request.directory})
+	}
+	if why := toolbox.bundle_launch_probe(bundle, "software.froment.ivoire", report, expected, relaunch, &request); why != "" {
+		_ = os.write_standard_error(fmt.temp("Ivoire: échec du redémarrage depuis le DMG : {}\n", why))
+		return false
+	}
+	_ = os.write_standard_output(fmt.temp("Ivoire DMG restart: setup.launch started {} (parent PID 1)\n", executable))
+	return true
 }
