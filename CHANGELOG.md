@@ -2,6 +2,17 @@
 
 This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and semantic versioning.
 
+## [0.5.0] - 2027-01-01 12:35
+
+### Added
+- **Optional Store builds.** Ivoire can check purchases and restore access through the Mac App Store or Microsoft Store.
+Direct downloads continue to use licence keys and files.
+
+### Changed
+- **Seven-day trial.** New trials include all features for seven days. Existing 30-day trials keep their original end date.
+- **Text fields.** Search and Settings leave more space between text and the edges of each field.
+- **Mac installation.** Finder shows Ivoire beside the Applications folder. The background shows where to drag the app.
+
 ## [0.4.1] - 2027-01-01 04:50
 
 ### Fixed
@@ -173,6 +184,7 @@ The Songbook identifies chord studies, adaptations and written melodies. Chord s
 - **Songbook phrasing.** Search results put imported charts before short exercises. Imported changes follow the bar and meter. Shared chord tones can ring across changes. The right-hand study varies with the harmony.
 - **Space now toggles Sustain.** Tap Space again or click the switch to release the pedal. A blue line marks notes that the pedal holds.
 
+[0.5.0]: https://github.com/sachahjkl/ivoire/releases/tag/v0.5.0
 [0.4.1]: https://github.com/sachahjkl/ivoire/releases/tag/v0.4.1
 [0.4.0]: https://github.com/sachahjkl/ivoire/releases/tag/v0.4.0
 [0.3.3]: https://github.com/sachahjkl/ivoire/releases/tag/v0.3.3

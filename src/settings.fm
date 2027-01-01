@@ -69,10 +69,10 @@ Settings :: struct {
 	licence:   prefs_page.Licence,
 	store:     store_session.Session,
 	store_started: bool,
-	theme:     ui.Theme,
-	themes:    prefs_page.Themes_File,
-	shown:     ui.Theme_Shown,
-	font_size: f32,
+	theme:         ui.Theme,
+	themes:        prefs_page.Themes_File,
+	shown:         ui.Theme_Shown,
+	font_size:     f32,
 	instrument_names:  [len(INSTRUMENTS)]string,
 	instruments_ready: bool,
 	note_names:        bool,
@@ -102,7 +102,7 @@ settings_read_profile :: proc(s: ^Settings) {
 	defaults.system_title = !INTEGRATED_TITLE
 	defaults.values       = {{prefs_page.LANGUAGE_PREF, "en"}}
 	sets := prefs_page.STANDARD_ALL - {.Keys}
-	#if product.STORE { sets -= {.Update} } else { updates_defaults(&defaults) }
+	#if product.STORE { sets -= { .Update } } else { updates_defaults(&defaults) }
 	s.prefs = config.prefs_make()
 	prefs_page.standard_register(&s.prefs, sets, defaults)
 	#if !INTEGRATED_TITLE {
@@ -250,12 +250,14 @@ settings_loaded :: proc(data: rawptr, _: u64) {
 			s.store_started = store_session.start(&s.store, &s.state, store_config(s.window))
 		} else {
 			prefs_page.licence_init(&s.licence, &s.state, options)
+
 			for path in os.args[1:] {
 				if licence.is_licence_file(product.LICENCE, path) {
 					prefs_page.licence_install_file(&s.licence, path)
 					s.show_licence = true
 				}
 			}
+
 			updates_accept(s.window, &s.prefs, &s.pending_updater)
 		}
 	}
@@ -607,7 +609,7 @@ test_settings :: proc() -> bool {
 	#if product.STORE {
 		// The headless test draws controls without creating a native session.
 		s.store_started = true
-		s.store = {ready = true, status = .Not_Entitled}
+		s.store         = {ready = true, status = .Not_Entitled}
 	}
 	defer if product.STORE { s.store_started = false; s.store = {} }
 	#if !INTEGRATED_TITLE {
@@ -664,6 +666,7 @@ test_settings :: proc() -> bool {
 	#if product.STORE {
 		activate(.Licence, 0)
 		render_piano(MINIMUM_SIZE, layout, false)
+
 		for name in ["store_buy", "store_restore"] {
 			control := ui.box_find(&s.state, name)
 			if control == nil || control.a11y == nil || control.a11y.role != .Button {
@@ -671,9 +674,11 @@ test_settings :: proc() -> bool {
 				return false
 			}
 		}
+
 		for name in ["licence_file", "licence_register", "licence_key", "licence_site"] {
 			if ui.box_find(&s.state, name) != nil do return false
 		}
+
 		return true
 	}
 	test_licence_desk(s, layout)

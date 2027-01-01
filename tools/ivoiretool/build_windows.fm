@@ -63,29 +63,29 @@ build_windows :: proc(trame, program: string, release: bool, test: bool = false,
 	if !execute({ "clang-cl.exe", "/nologo", "/c", "/MT", "/std:c11",
 			release ?"/O2": "/Od", fmt.temp("/Fo{}", output), "src/audio/native/output_windows.c"}) do return false
 	options := toolbox.Formula_Build_Options {
-			pkg  = "src",
-			out  = program,
-			root = trame,
-			.release,
-			.test,
-			defines     = {development_define(!release)},
-			windows_gui = release,
-			windows_system32 = release,
-			extra_libs       = {decoder, output, "ole32.lib", "avrt.lib"},
-		}
+		pkg  = "src",
+		out  = program,
+		root = trame,
+		.release,
+		.test,
+		defines     = {development_define(!release)},
+		windows_gui = release,
+		windows_system32 = release,
+		extra_libs       = {decoder, output, "ole32.lib", "avrt.lib"},
+	}
 	if len(store) != 0 {
-		path := os.absolute_path(STORE_DIR + "/D3D12/D3D12Core.dll.zlib", context.temp_allocator) or { return false }
+		path       := os.absolute_path(STORE_DIR + "/D3D12/D3D12Core.dll.zlib", context.temp_allocator) or { return false }
 		agility, _ := strings.replace_all(path, "\\", "/", context.temp_allocator)
 		options.defines = {store[0], store[1], store[2], store[3], fmt.temp("TRAME_AGILITY_FILE={}", agility)}
 	}
-	plan := toolbox.formula_build_plan(options)
+	plan     := toolbox.formula_build_plan(options)
 	resource := fmt.temp("{}.res", plan.obj_path)
 	defer _ = os.remove(plan.obj_path)
 	defer _ = os.remove(resource)
 	if !execute(plan.compile_cmd) do return false
 	defer if len(store) != 0 { _ = os.remove(STORE_READER) }
 	if len(store) != 0 {
-		if !execute({"cl.exe", "/nologo", "/c", "/std:c++20", "/EHsc", "/MT", "/O2",
+		if !execute({ "cl.exe", "/nologo", "/c", "/std:c++20", "/EHsc", "/MT", "/O2",
 				"/Fo" + STORE_READER, fmt.temp("{}/src/store_access/reader_windows.cpp", trame)}) do return false
 		plan.link_cmd = store_msvc_link(plan.link_cmd)
 		if len(plan.link_cmd) == 0 do return false

@@ -43,12 +43,12 @@ build_app :: proc(trame: string, release: bool, shutdown: bool = false, store: [
 	}
 	if !toolbox.build_native(project, release) do return false
 
-	directory := len(store) != 0 ?STORE_DIR: "build"
-	decoder := fmt.temp("{}/ivoire.bank.o", directory)
-	output := fmt.temp("{}/ivoire.output.o", directory)
-	toolbar := fmt.temp("{}/ivoire.toolbar.o", directory)
+	directory    := len(store) != 0 ?STORE_DIR: "build"
+	decoder      := fmt.temp("{}/ivoire.bank.o", directory)
+	output       := fmt.temp("{}/ivoire.output.o", directory)
+	toolbar      := fmt.temp("{}/ivoire.toolbar.o", directory)
 	toolbar_test := fmt.temp("{}/toolbar-test", directory)
-	test := fmt.temp("{}/audio-queue-test", directory)
+	test         := fmt.temp("{}/audio-queue-test", directory)
 	defer _ = os.remove(toolbar)
 	defer _ = os.remove(toolbar_test)
 	defer _ = os.remove(decoder)
@@ -66,14 +66,14 @@ build_app :: proc(trame: string, release: bool, shutdown: bool = false, store: [
 			"-std=c11", release ?"-O2": "-O0", "-c", DECODER_SOURCE, "-o", decoder}) do return false
 
 	options := toolbox.Formula_Build_Options {
-			pkg = project.src, out = shutdown ?SHUTDOWN_TEST: project.program, target = "darwin", .release, test = shutdown,
-			collections = toolbox.project_collections(project),
-			defines     = toolbox.project_defines(project, .Darwin, linked = true),
-			link_native = true, extra_libs = {decoder, output, toolbar},
-			extra_link_flags = {"-framework", "AudioToolbox", "-framework", "CoreAudio", "-framework", "CoreMIDI",
-				"-framework", "IOKit", "-lobjc"},
-		}
-	if len(store) == 0 do return toolbox.formula_build_exe(options, {echo = true})
+		pkg = project.src, out = shutdown ?SHUTDOWN_TEST: project.program, target = "darwin", .release, test = shutdown,
+		collections = toolbox.project_collections(project),
+		defines     = toolbox.project_defines(project, .Darwin, linked = true),
+		link_native = true, extra_libs = {decoder, output, toolbar},
+		extra_link_flags = {"-framework", "AudioToolbox", "-framework", "CoreAudio", "-framework", "CoreMIDI",
+			"-framework", "IOKit", "-lobjc"},
+	}
+	if len(store) == 0 do return toolbox.formula_build_exe(options, { echo = true })
 	plan := toolbox.formula_build_plan(options)
 	defer _ = os.remove(plan.obj_path)
 	if !execute(plan.compile_cmd) do return false
