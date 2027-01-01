@@ -37,6 +37,8 @@ Apply Ivoire preferences after Trame finishes building the page and its overlays
 The page can notify observers inside a nonblocking scope. Keep the registry reference until the frame effect runs.
 Outside a build, apply the change immediately so the piano sees the new zoom before layout.
 Leave the Settings page before hiding it or switching to the licence. Commit pending fields and cancel unfinished imports.
+Finish building the outgoing Settings frame. A frame with only the title drops the previous layout for the page controls.
+On Windows the icons and instrument labels then move between the first two frames after reopening.
 
 Exercise theme and zoom changes with a temporary preferences file on the isolated runner.
 The in-memory profile skips the writer that runs after a player changes either setting.

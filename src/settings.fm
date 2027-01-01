@@ -387,7 +387,8 @@ settings_boxes :: proc(s: ^Settings) {
 		s.licence.confirm = false
 		ui.line_edit_wipe(&s.licence.key)
 		p.screen = .Piano
-		return
+		// Keep the last complete page layout for the first frame after reopening Settings.
+		if desk do return
 	}
 	if desk {
 		licence_desk(s)

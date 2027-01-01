@@ -2,11 +2,12 @@
 
 This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and semantic versioning.
 
-## [0.4.1] - 2027-01-01 04:19
+## [0.4.1] - 2027-01-01 04:50
 
 ### Fixed
 - **Opening and leaving Settings.** Ivoire loads preferences in the background so you can close the window during startup.
 Leaving Settings applies your edits and cancels unfinished imports.
+On Windows, icons and instrument names stay in place when you reopen Settings.
 - **Closing and restarting.** Ivoire remembers the window position and closes it while it finishes saving your settings.
 If the final save fails, Ivoire cancels the restart. Open Ivoire again to use the installed update.
 - **Automatic update checks.** Changing the setting no longer stalls the interface while the updater is busy.
