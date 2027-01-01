@@ -97,6 +97,7 @@ jobs:
           id: software.froment.ivoire
           version: ${{ steps.app.outputs.version }}
           icon: web/ivoire.png
+          dmg-background: packaging/dmg-background.png
           resources: build/resources
           launch-test: --test
           window-test: "true"

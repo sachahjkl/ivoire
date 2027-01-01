@@ -360,6 +360,11 @@ The download page, three packages and Mac checksum use the product version. Publ
 to the separate Pages repository only after all downloads pass verification. A failed release
 must leave the previous downloads available.
 
+## Mac installation
+
+Keep the wheat engraving in the Ivoire repository. The image contains the product name and installation text.
+Trame supplies the Finder layout. Keep the artwork outside the signed application.
+
 ## File Index
 
 - [Native build](features/build-darwin.md) — Package the piano and its sample bank together.
