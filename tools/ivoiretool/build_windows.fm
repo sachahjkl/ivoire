@@ -19,6 +19,9 @@ run_windows :: proc(trame: string, args: []string) -> bool {
 	if !stage_windows_bank(bank, "build") do return false
 	switch args[0] {
 	case "test", "test-distribution":
+		tests :: "build/ivoire-app-tests.exe"
+		if !build_windows(trame, tests, release = false, test = true) do return false
+		if !execute({ tests }) do return false
 		return test(trame)
 	case "screenshot":
 		path := len(args) == 2 ?args[1]: SCREENSHOT
@@ -44,7 +47,7 @@ prepare_windows :: proc(trame: string) -> bool {
 	return toolbox.run({program, "fetch_d3d12", fmt.temp("-dest:{}/build", root)}, {dir = trame, echo = true})
 }
 
-build_windows :: proc(trame, program: string, release: bool) -> bool {
+build_windows :: proc(trame, program: string, release: bool, test: bool = false) -> bool {
 	decoder := fmt.temp("{}.bank.obj", program)
 	defer _ = os.remove(decoder)
 	if !compile_decoder_windows(decoder, release) do return false
@@ -57,6 +60,7 @@ build_windows :: proc(trame, program: string, release: bool) -> bool {
 			out  = program,
 			root = trame,
 			.release,
+			.test,
 			defines     = {development_define(!release)},
 			windows_gui = release,
 			windows_system32 = release,

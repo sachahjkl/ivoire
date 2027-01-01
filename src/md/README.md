@@ -261,7 +261,7 @@ Initialize the test channels through the real updater constructor. Use a Nix pat
 Only the mutex test resets the workerless instance to idle with automatic checks off and its original channel selected.
 Managed installations keep their stopped policy. Test them separately.
 Release the mutex when polling returns or when the barrier expires, so a regression cannot stall the suite.
-Run the Linux update tests with the entire application module. Restart shares the shutdown clock and worker with Settings.
+Run the Linux and Windows update tests with the entire application module. Restart shares the shutdown clock and worker with Settings.
 
 For a future Mac App Store build, use Trame's `store_access` reader with the numeric app ID and
 non-consumable product ID from App Store Connect. Keep the bundle ID `software.froment.ivoire`.
