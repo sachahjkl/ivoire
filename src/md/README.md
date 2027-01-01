@@ -204,8 +204,9 @@ Place the development credit next to the Froment Software name on every site pag
 Draw the decorative flag as SVG so it stays visible without flag emoji support.
 
 The shared Paddle account has one default payment link for several products.
-Resume an existing Ivoire transaction on the Ivoire domain so completion returns
+Resume an existing Ivoire transaction on the Ivoire checkout page so completion returns
 to the right licence service. Never start a new order from the resume page.
+Allow both the old site and the Froment origin to fetch receipts during the move to `/ivoire/`.
 
 The Songbook keeps browsing separate from changes to the library. A dropped iReal file
 opens a review sheet. Local imports, online downloads and removal share the same selection

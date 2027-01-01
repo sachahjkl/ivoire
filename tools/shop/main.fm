@@ -64,7 +64,7 @@ main :: proc() {
 run_worker :: proc(args: []string) -> cli.Exit {
 	if len(args) != 0 do return .Usage
 	config := toolbox.worker_config(product.LICENCE, {
-			origin    = strings.trim_right(product.SITE_URL, "/"),
+			origin    = fmt.temp("{},https://froment.software", strings.trim_right(product.SITE_URL, "/")),
 			mail_from = "Ivoire <license@mail.froment.software>",
 			hint      = HINT,
 		}, context.temp_allocator)
