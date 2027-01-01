@@ -170,8 +170,13 @@ when the voices overlap. Keep the two chord responses and loop only the 12 bars
 in the preview. Neither the file nor its performance belongs in the catalogue.
 For bundled melodies, check the source, form and key before enabling a match.
 
-Ivoire requires a licence after 30 consecutive days from first launch. A verified licence
-takes priority over trial data. Keep the trial offline and per user across upgrades.
+New direct trials last seven consecutive days from the first unlicensed launch.
+Existing trials keep their original 30-day deadline. Never restart an expired trial.
+Trame owns the offline clock and records. Keep the same program folder and both paths:
+`trial-v1` in the state directory and `trial-copy-v1` in the configuration directory.
+Use the legacy term only for records that predate stored durations.
+A verified licence takes priority. Wait for the licence check before starting a trial.
+Show the remaining days from the record so the interface respects both terms.
 Check the first launch and the latest observed time on a worker. Reject damaged records
 and clock rollback. Use elapsed time as a floor while the program runs. A local trial cannot
 resist deleting all records or rebuilding public source. A stronger guarantee needs an

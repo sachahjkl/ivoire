@@ -1,59 +1,34 @@
 #module support
 
+#import "std:crypto/sha256"
 fmt :: #import "std:format"
 #import "std:os"
+#import "std:strings"
 time :: #import "std:temporal"
 #import "std:testing"
 #import "trame:fsx"
+#import "trame:platform"
 #import "../product"
 
 #if #config(TEST, false) {
+	// Keep the record layout of the last release independent of Trame's current format.
+	Legacy_Record :: struct { first, latest, elapsed: i64 }
+	Legacy_File :: struct { record: Legacy_Record, digest: sha256.Digest }
+	DAY_MS :: 86_400_000
 
-	@(test)
-	trial_boundaries :: proc(t: ^testing.T) {
-		clock: Trial_Clock
-		first :: 1_800_000_000_000
-		tick :: time.Monotonic_Instant(0)
-		testing.expect(t, advance(&clock, first, tick).days == 30)
-		testing.expect(t, advance(&clock, first + DAY - 1, tick).days == 30)
-		testing.expect(t, advance(&clock, first + DAY, tick).days == 29)
-		testing.expect(t, advance(&clock, first + PERIOD - 1, tick).days == 1)
-		testing.expect(t, advance(&clock, first + PERIOD, tick).state == .Expired)
-		clock = {}
-		_     = advance(&clock, first, tick)
-		testing.expect(t, advance(&clock, first - 1, tick).state == .Invalid)
-		testing.expect(t, advance(&clock, first, time.monotonic_advance(tick, 720 * time.Hour)).state == .Expired)
+	write_legacy :: proc(path: string, first, elapsed: i64) -> bool {
+		record  := Legacy_Record {first, first, elapsed}
+		payload := transmute([size_of(Legacy_Record)]u8) record
+		file    := Legacy_File {record, sha256.hash(payload[:])}
+		bytes   := transmute([size_of(Legacy_File)]u8) file
+		return fsx.write_atomic(path, bytes, {private = true})
 	}
 
-	@(test)
-	trial_storage :: proc(t: ^testing.T) {
-		dir, err := os.make_directory_temp("", "ivoire-trial-*", context.temp_allocator)
-		if !testing.expect(t, err == .None) do return
-		defer _ = os.remove_all(dir)
-		paths := [2]string {fmt.temp("{}/a", dir), fmt.temp("{}/b", dir)}
-		first :: 1_800_000_000_000
-		clock: Trial_Clock
-		testing.expect(t, update_records(&clock, paths, first, 0).days == 30)
-
-		for path, i in paths {
-			testing.expect(t, fsx.delete_file(path))
-			clock = {}
-			testing.expect(t, update_records(&clock, paths, first + i64(i + 1) * DAY, 0).days == u8(29 - i))
-		}
-
-		clock = {}
-		testing.expect(t, update_records(&clock, paths, first + DAY, 0).state == .Invalid)
-		clock = {}
-		testing.expect(t, update_records(&clock, paths, first + PERIOD, 0).state == .Expired)
-		data, ok := fsx.read_all(paths[0], context.temp_allocator)
-		if !testing.expect(t, ok && len(data) > 0) do return
-		data[0] += 1
-		testing.expect(t, fsx.write_atomic(paths[0], data))
-		clock = {}
-		testing.expect(t, update_records(&clock, paths, first + PERIOD, 0).state == .Invalid)
-		_, valid := read_record(paths[0])
-		testing.expect(t, !valid, "never replace damaged data")
-		testing.expect(t, initial_status({registered = true}).state == .Licensed)
+	check_worker :: proc(t: ^testing.T, expected: State, days: int) {
+		start()
+		stop()
+		testing.expect_value(t, state(), expected)
+		testing.expect_value(t, days_left(), days)
 	}
 
 	@(test)
@@ -61,9 +36,9 @@ time :: #import "std:temporal"
 		dir, err := os.make_directory_temp("", "ivoire-worker-*", context.temp_allocator)
 		if !testing.expect(t, err == .None) do return
 		defer _ = os.remove_all(dir)
-		names := ["XDG_CONFIG_HOME", "XDG_STATE_HOME", "APPDATA", "LOCALAPPDATA", "IVOIRE_TRIAL_DAYS_LEFT"]
-		previous: [5]string
-		found: [5]bool
+		names := ["HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "APPDATA", "LOCALAPPDATA", "IVOIRE_TRIAL_DAYS_LEFT"]
+		previous: [len(names)]string
+		found: [len(names)]bool
 
 		for name, i in names { previous[i], found[i] = os.lookup_env(name, context.temp_allocator) }
 
@@ -74,24 +49,73 @@ time :: #import "std:temporal"
 			}
 		}
 
-		for name in names[:4] {
-			if !testing.expect(t, os.set_env(name, dir) == .None) do return
+		for name in names[:len(names) - 1] {
+			if !testing.expect(t, os.set_env(name, fmt.temp("{}/{}", dir, name)) == .None) do return
 		}
 
-		values := []string {"0", "7", "31"}
+		override :: "IVOIRE_TRIAL_DAYS_LEFT"
+		_ = os.unset_env(override)
+		state_folder := platform.user_dir(.State, PROGRAM, context.temp_allocator)
 
-		for value, i in values {
-			if !testing.expect(t, os.set_env(names[4], value) == .None) do return
-			start()
-			stop()
-			expected := 30
-			#if product.DEVELOPMENT {
-				if i == 0 { expected = 0 }
-				if i == 1 { expected = 7 }
+		config_folder := platform.user_dir(.Config, PROGRAM, context.temp_allocator)
+		if !testing.expect(t, strings.has_prefix(state_folder, dir) && strings.has_prefix(config_folder, dir)) do return
+		paths := [fmt.temp("{}/trial-v1", state_folder), fmt.temp("{}/trial-copy-v1", config_folder)]
+
+		#if product.DEVELOPMENT {
+			for days in [0, 7, 30] {
+				if !testing.expect(t, os.set_env(override, fmt.temp("{}", days)) == .None) do return
+				check_worker(t, days == 0 ?State.Expired: State.Trial, days)
 			}
-			testing.expect(t, state() == (expected == 0 ?State.Expired: State.Trial))
-			testing.expect(t, days_left() == expected && !registered())
-		}
-	}
 
+			for path in paths { testing.expect(t, !os.exists(path)) }
+
+			_ = os.unset_env(override)
+		} else {
+			_ = os.set_env(override, "30")
+		}
+
+		check_worker(t, .Trial, 7)
+		check_worker(t, .Trial, 7)
+
+		for path in paths { if !testing.expect(t, fsx.delete_file(path)) do return }
+
+		now   := i64(time.instant_to_unix_nanoseconds(time.instant_now()) / 1_000_000)
+		first := now - 9 * DAY_MS
+
+		for path in paths { if !testing.expect(t, write_legacy(path, now, 0)) do return }
+
+		check_worker(t, .Trial, 30)
+		check_worker(t, .Trial, 30)
+
+		for path in paths { if !testing.expect(t, fsx.delete_file(path)) do return }
+
+		// Either copy can survive alone. Both must be rewritten with the original term.
+		for path in paths {
+			if !testing.expect(t, write_legacy(path, first, 9 * DAY_MS)) do return
+			check_worker(t, .Trial, 21)
+
+			for copy_path in paths { if !testing.expect(t, fsx.delete_file(copy_path)) do return }
+		}
+
+		if !testing.expect(t, write_legacy(paths[0], first, 9 * DAY_MS) &&
+			write_legacy(paths[1], first, 11 * DAY_MS)) do return
+		check_worker(t, .Trial, 19)
+		// A crash can leave one copy in the old format.
+		if !testing.expect(t, write_legacy(paths[1], first, 9 * DAY_MS)) do return
+		check_worker(t, .Trial, 19)
+
+		for path in paths {
+			if !testing.expect(t, fsx.delete_file(path)) do return
+			check_worker(t, .Trial, 19)
+		}
+
+		for path in paths {
+			if !testing.expect(t, write_legacy(path, now - 30 * DAY_MS, 30 * DAY_MS)) do return
+		}
+
+		check_worker(t, .Expired, 0)
+		check_worker(t, .Expired, 0)
+		if !testing.expect(t, fsx.write_atomic(paths[1], { 1 })) do return
+		check_worker(t, .Invalid, 0)
+	}
 }

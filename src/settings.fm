@@ -156,7 +156,7 @@ settings_apply :: proc(_: rawptr, name: string, prefs: ^config.Prefs) {
 	s := &settings
 	if name == "" || name == prefs_page.LANGUAGE_PREF {
 		p.in_french = i18n.current() != nil && i18n.primary_of(i18n.current().tag) == "fr"
-		s.licence.options.explanation = i18n.tr("After 30 days, you need a license to play.")
+		s.licence.options.explanation = i18n.tr("After the trial, you need a license to play.")
 	}
 	if name == "" || name == NOTE_NAMES_PREF {
 		s.note_names = config.bool_of(prefs, NOTE_NAMES_PREF)

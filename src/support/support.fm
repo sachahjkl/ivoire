@@ -5,8 +5,8 @@ fmt :: #import "std:format"
 #import "std:os"
 time :: #import "std:temporal"
 
-#import "trame:licence"
 #import "trame:tasks"
+#import "trame:trial"
 #import "../product"
 
 @(private = "file")
@@ -30,20 +30,22 @@ pool: tasks.Pool
 @(private = "file")
 status: u32
 @(private = "file")
-trial: Trial_Clock
+clock: trial.Clock
+
+@(private) TRIAL_CONFIG :: trial.Config {program = PROGRAM, days = 7, legacy_days = 30}
 
 // The settings page owns the licence. Start the trial only for an unregistered copy.
 start :: proc() {
 	if lifecycle != .Stopped do return
 	intrinsics.atomic_store(&status, 0)
-	trial = {}
+	clock = {}
 	pool  = {}
 	ctx  := context
 	ctx.allocator = os.heap_allocator()
 	context       = ctx
 	tasks.start(&pool, {threads = 1})
 	lifecycle = .Running
-	_         = tasks.add(&pool, load, nil)
+	if !tasks.add(&pool, load, nil) { intrinsics.atomic_store(&status, transmute(u32) Status { state = .Invalid }) }
 }
 
 // Stop after the interface loop. A file on an unavailable disk must not hold the process open.
@@ -62,42 +64,33 @@ state :: proc() -> State { return snapshot().state }
 
 days_left :: proc() -> int { return int(snapshot().days) }
 
-registered :: proc() -> bool { return state() == .Licensed }
-
 @(private = "file")
 load :: proc(_: rawptr) {
-	result := initial_status({})
-	intrinsics.atomic_store(&status, transmute(u32) result)
-	if result.state == .Trial && trial.record.first != 0 { schedule_check() }
-}
-
-@(private)
-initial_status :: proc(stored: licence.Status) -> Status {
-	if stored.registered do return { state = .Licensed }
 	#if product.DEVELOPMENT {
 		if value, ok := os.lookup_env("IVOIRE_TRIAL_DAYS_LEFT", context.temp_allocator); ok {
-			for days in 0..=30 {
-				if value == fmt.temp("{}", days) do return countdown(i64(days) * DAY)
+			for days in 0..=int(TRIAL_CONFIG.legacy_days) {
+				if value != fmt.temp("{}", days) do continue
+				result := Status {state = days == 0 ?State.Expired: State.Trial, days = u8(days)}
+				intrinsics.atomic_store(&status, transmute(u32) result)
+				return
 			}
 		}
 	}
-	return checkpoint(&trial)
-}
-
-@(private = "file")
-schedule_check :: proc() {
-	// At shutdown the pool drains timed work and refuses the next check.
-	if !tasks.add(&pool, check_trial, nil, { after_ms = 1000 }) {
-		_ = checkpoint(&trial)
-	}
+	check_trial(nil)
 }
 
 @(private = "file")
 check_trial :: proc(_: rawptr) {
-	result := advance(&trial, utc_ms(), time.monotonic_now())
-	if result.state != .Invalid && (result.state == .Expired || trial.record.elapsed - trial.saved >= 60_000) {
-		result = checkpoint(&trial)
+	current := trial.tick(&clock, TRIAL_CONFIG)
+	// At shutdown the pool drains timed work and refuses the next check.
+	if current.state == .Trial && !tasks.add(&pool, check_trial, nil, { after_ms = 1000 }) {
+		current = trial.checkpoint(&clock, TRIAL_CONFIG)
+	}
+	result := Status {days = current.days}
+	switch current.state {
+	case .Invalid: result.state = .Invalid
+	case .Expired: result.state = .Expired
+	case .Trial: result.state = .Trial
 	}
 	intrinsics.atomic_store(&status, transmute(u32) result)
-	if result.state == .Trial { schedule_check() }
 }

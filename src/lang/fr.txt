@@ -156,14 +156,14 @@ fr Essai :
 en days left
 fr jours restants
 
-en Your 30-day trial has ended.
-fr Les 30 jours d’essai sont terminés.
+en Your trial has ended.
+fr Ton essai est terminé.
 
 en Could not verify the trial period.
 fr Impossible de vérifier la période d’essai.
 
-en After 30 days, you need a license to play.
-fr Après 30 jours, tu as besoin d’une licence pour jouer.
+en After the trial, you need a license to play.
+fr Après l’essai, tu as besoin d’une licence pour jouer.
 
 en To activate your license, open the .ivoirelicence file with Ivoire.
 fr Pour activer la licence, ouvre le fichier .ivoirelicence avec Ivoire.

@@ -353,7 +353,7 @@ licence_status :: proc() -> string {
 		if days == 0 do return settings.licence.options.explanation
 		if days == 1 do return i18n.tr("Trial: 1 day left")
 		return fmt.temp("{} {} {}", i18n.tr("Trial:"), days, i18n.tr("days left"))
-	case .Expired: return i18n.tr("Your 30-day trial has ended.")
+	case .Expired: return i18n.tr("Your trial has ended.")
 	case .Invalid: return i18n.tr("Could not verify the trial period.")
 	case .Licensed: return i18n.tr("License activated")
 	case .Loading: break
