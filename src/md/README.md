@@ -3,6 +3,9 @@
 The development shell sets `TRAME` to the locked source. During coordinated builds, Trame clears that variable
 and checks out the selected tag in `ext/trame`. Use that checkout to keep the tested revision independent of sibling projects.
 
+Search initializes the first UI state on the piano surface. Settings and the zoom check reuse its font faces.
+The font store is shared. Reusing the prepared faces avoids a second DirectWrite preview load.
+
 The keyboard is the main surface. A shared key layout keeps pointer hits and painted keys aligned.
 Give each playing surface one uninterrupted reflection. Joining translucent strips left dark seams
 on the sharps at fractional scales. Bake fine grain and distant reflections into a shared material

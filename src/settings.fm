@@ -271,7 +271,7 @@ settings_init :: proc(window: ^platform.Window) -> bool {
 				texture = .Wash, texture_strength = 0.22, selection = {.Nav = 0.24}, press_strength = 1.2,
 			})
 	}
-	ui.init(&settings.state, &surface.fonts, &settings.theme)
+	ui.init(&settings.state, &surface.fonts, &settings.theme, share_faces_from = &search.state)
 	if headless {
 		settings.files = prefs_page.program_files(support.PROGRAM, memory = true)
 		settings_read_profile(&settings)

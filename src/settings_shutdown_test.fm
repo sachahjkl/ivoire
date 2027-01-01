@@ -53,7 +53,7 @@ settings_shutdown_discards_both_queues_before_waiting_for_fonts :: proc(t: ^test
 	s: Settings
 	search_state: ui.State
 	ui.init(&s.state, &fonts, nil)
-	ui.init(&search_state, &fonts, nil)
+	ui.init(&search_state, &fonts, nil, share_faces_from = &s.state)
 	drained := false
 	defer {
 		if drained {

@@ -301,8 +301,10 @@ test_pinch :: proc() {
 
 test_window_zoom :: proc() -> bool {
 	state: ui.State
-	ui.init(&state, &surface.fonts, &search.theme)
+	ui.init(&state, &surface.fonts, &search.theme, share_faces_from = &search.state)
 	defer ui.destroy(&state)
+	if state.overlay_text_widths.preview_face != search.state.overlay_text_widths.preview_face ||
+	settings.state.overlay_text_widths.preview_face != search.state.overlay_text_widths.preview_face {return false}
 	if route_zoom(&state, { kind = .Scroll, delta = { 0, 1 } }, WINDOW_SIZE) { return false }
 	if route_zoom(&state, { kind = .Key_Press, key = .N0 }, WINDOW_SIZE) { return false }
 	if !route_zoom(&state, { kind = .Key_Press, key = .Equal, mods = { .Ctrl } }, WINDOW_SIZE) { return false }
