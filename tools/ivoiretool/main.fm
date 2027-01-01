@@ -179,9 +179,19 @@ site :: proc(trame: string) -> bool {
 offscreen :: proc(path: string = "") -> bool {
 	#if target.OS == .Linux {
 		driver := os.get_env("TRAME_TEST_LAVAPIPE", context.temp_allocator)
+		// The package build selects Lavapipe directly, outside the development shell.
+		if driver == "" { driver = os.get_env("VK_DRIVER_FILES", context.temp_allocator) }
 		if driver != "" {
 			env := fmt.temp("VK_DRIVER_FILES={}", driver)
-			if path == "" { return execute({ "env", env, PROGRAM, "--test" }, 30 * time.Second) }
+			if path == "" {
+				// Bound each software render separately, including shader compilation on a cold runner.
+				render_limit :: 30 * time.Second
+				if !execute({ "env", "-u", "IVOIRE_TEST_PREFS", env, PROGRAM, "--test" }, render_limit) do return false
+				dir := os.make_directory_temp("build", ".appearance-*", context.temp_allocator) or { return false }
+				defer _ = os.remove_all(dir)
+				profile := fmt.temp("IVOIRE_TEST_PREFS={}/prefs", dir)
+				return execute({"env", env, profile, PROGRAM, "--test"}, render_limit)
+			}
 			return execute({"env", env, PROGRAM, "--screenshot", path}, 30 * time.Second)
 		}
 	}

@@ -676,7 +676,8 @@ test_settings_reopen :: proc() -> bool {
 		font.slug_atlas_wait(&surface.fonts)
 	}
 
-	render_piano(WINDOW_SIZE, layout, false, settings_events = {{kind = .Key_Press, key = .Escape}})
+	// The theme test can leave the pointer over a tooltip target.
+	render_piano(WINDOW_SIZE, layout, false, settings_events = {{kind = .Mouse_Leave}, {kind = .Key_Press, key = .Escape}})
 	if p.screen != .Piano do return false
 	render_piano(WINDOW_SIZE, layout, false)
 	// A completed width job for other text must not invalidate exact control widths.

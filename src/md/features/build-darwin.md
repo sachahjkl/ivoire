@@ -15,6 +15,8 @@ Use the version in the DMG name for signed releases. Keep published tag assets a
 Keep manual installation available alongside signed updates.
 The version query must run before device discovery and window creation.
 Offscreen tests use the Metal device because macOS has no software Metal adapter.
+Linux also runs the appearance test with a temporary profile. The default profile alone skips the theme and zoom changes
+that can affect the first frame after reopening Settings. Compare every pixel with the next full redraw.
 Run startup and shutdown in separate test processes. Each process owns its task pool and runs the AppKit pump on its main thread.
 Check both test counts so a missing group cannot silently pass the Apple build.
 Exercise a new profile, a refused read and closure before and after the reader queues its reply.

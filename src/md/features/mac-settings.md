@@ -42,6 +42,8 @@ Exercise theme and zoom changes with a temporary preferences file on the isolate
 The in-memory profile skips the writer that runs after a player changes either setting.
 Click a theme card during a Settings build. A direct preference change skips the input and layout work.
 Exercise the full zoom range in a small Settings window and on a high-density piano surface.
+Send a pointer leave when closing Settings in the reopen test. A previous theme click can leave a tooltip pending.
+Keep the first reopened image in the pixel comparison. Tooltip timing is separate from redraw.
 
 On close, leave Settings and capture the final window placement on the main thread before withdrawing the window.
 Placement capture reads the window's native geometry and can notify preference observers.

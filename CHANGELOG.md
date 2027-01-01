@@ -2,6 +2,15 @@
 
 This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and semantic versioning.
 
+## [0.4.1] - 2027-01-01 04:19
+
+### Fixed
+- **Opening and leaving Settings.** Ivoire loads preferences in the background so you can close the window during startup.
+Leaving Settings applies your edits and cancels unfinished imports.
+- **Closing and restarting.** Ivoire remembers the window position and closes it while it finishes saving your settings.
+If the final save fails, Ivoire cancels the restart. Open Ivoire again to use the installed update.
+- **Automatic update checks.** Changing the setting no longer stalls the interface while the updater is busy.
+
 ## [0.4.0] - 2026-12-31 18:16
 
 ### Added
@@ -163,6 +172,7 @@ The Songbook identifies chord studies, adaptations and written melodies. Chord s
 - **Songbook phrasing.** Search results put imported charts before short exercises. Imported changes follow the bar and meter. Shared chord tones can ring across changes. The right-hand study varies with the harmony.
 - **Space now toggles Sustain.** Tap Space again or click the switch to release the pedal. A blue line marks notes that the pedal holds.
 
+[0.4.1]: https://github.com/sachahjkl/ivoire/releases/tag/v0.4.1
 [0.4.0]: https://github.com/sachahjkl/ivoire/releases/tag/v0.4.0
 [0.3.3]: https://github.com/sachahjkl/ivoire/releases/tag/v0.3.3
 [0.3.2]: https://github.com/sachahjkl/ivoire/releases/tag/v0.3.2
