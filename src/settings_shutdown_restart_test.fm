@@ -1,0 +1,132 @@
+#module main
+
+#import "std:memory"
+#import "std:os"
+#import "std:strings"
+time :: #import "std:temporal"
+#import "std:testing"
+#import "trame:platform"
+#import "trame:ui"
+
+RESTART_TEST_PATH :: "installed-ivoire"
+
+Restart_Test_Mode :: enum { Refuse_Once, Launch_Fails, Refuse_Until_Expired, Expired_Before_Admission, Expired_On_Worker }
+
+Restart_Test :: struct {
+	mode:     Restart_Test_Mode,
+	now:      time.Monotonic_Instant,
+	deadline: time.Monotonic_Instant,
+	budgets:  [2]time.Duration,
+	admissions, launches, thread_id: int,
+	correct_path: bool,
+}
+
+settings_shutdown_restart_probe :: proc(t: ^testing.T, probe: ^Restart_Test) -> Restart_Result {
+	path, err := strings.clone(RESTART_TEST_PATH, os.heap_allocator())
+	if !testing.expect(t, err == .None) do return .Not_Requested
+	defer memory.free(path, os.heap_allocator())
+	probe.now      = time.Monotonic_Instant(1)
+	probe.deadline = time.monotonic_advance(probe.now, SETTINGS_SHUTDOWN_TEST_BOUND)
+	if probe.mode == .Expired_Before_Admission { probe.now = probe.deadline }
+
+	launch :: proc(exe: string, user: rawptr) -> bool {
+		probe := (^Restart_Test)(user)
+		probe.launches    += 1
+		probe.thread_id    = os.current_thread_id()
+		probe.correct_path = exe == RESTART_TEST_PATH
+		return probe.mode != .Launch_Fails
+	}
+
+	clock :: proc(data: rawptr) -> time.Monotonic_Instant { return (^Restart_Test)((^Restart_Work)(data).user).now }
+
+	run :: proc(work: proc(rawptr), data: rawptr, bound: time.Duration) -> bool {
+		probe := (^Restart_Test)((^Restart_Work)(data).user)
+		if probe.admissions < len(probe.budgets) { probe.budgets[probe.admissions] = bound }
+		probe.admissions += 1
+		switch probe.mode {
+		case .Refuse_Once:
+			if probe.admissions == 1 {
+				probe.now = time.monotonic_advance(probe.now, SHUTDOWN_RETRY_DELAY)
+				return false
+			}
+		case .Refuse_Until_Expired:
+			probe.now = probe.deadline
+			return false
+		case .Expired_On_Worker:
+			probe.now = probe.deadline
+		case .Launch_Fails, .Expired_Before_Admission:
+		}
+		return platform.run_shutdown(work, data, bound)
+	}
+	result := updates_launch_restart(&path, probe.deadline, launch, probe, run, clock)
+	testing.expect_value(t, path, "")
+	testing.expect_value(t, updates_launch_restart(&path, probe.deadline, launch, probe, run, clock), Restart_Result.Not_Requested)
+	return result
+}
+
+@(test)
+settings_shutdown_restart_retries_admission_once_off_thread :: proc(t: ^testing.T) {
+	probe := Restart_Test {mode = .Refuse_Once}
+	testing.expect_value(t, settings_shutdown_restart_probe(t, &probe), Restart_Result.Launched)
+	testing.expect_value(t, probe.admissions, 2)
+	testing.expect_value(t, probe.launches, 1)
+	testing.expect_value(t, probe.budgets[1], probe.budgets[0] - SHUTDOWN_RETRY_DELAY)
+	testing.expect(t, probe.correct_path && probe.thread_id != 0 && probe.thread_id != os.current_thread_id())
+}
+
+@(test)
+settings_shutdown_restart_does_not_retry_launch_failure :: proc(t: ^testing.T) {
+	probe := Restart_Test {mode = .Launch_Fails}
+	testing.expect_value(t, settings_shutdown_restart_probe(t, &probe), Restart_Result.Launch_Failed)
+	testing.expect_value(t, probe.admissions, 1)
+	testing.expect_value(t, probe.launches, 1)
+}
+
+@(test)
+settings_shutdown_restart_releases_path_after_final_refusal :: proc(t: ^testing.T) {
+	probe := Restart_Test {mode = .Refuse_Until_Expired}
+	testing.expect_value(t, settings_shutdown_restart_probe(t, &probe), Restart_Result.Timed_Out)
+	testing.expect_value(t, probe.admissions, 1)
+	testing.expect_value(t, probe.launches, 0)
+}
+
+@(test)
+settings_shutdown_restart_skips_launch_after_deadline :: proc(t: ^testing.T) {
+	before := Restart_Test {mode = .Expired_Before_Admission}
+	testing.expect_value(t, settings_shutdown_restart_probe(t, &before), Restart_Result.Timed_Out)
+	testing.expect_value(t, before.admissions, 0)
+	testing.expect_value(t, before.launches, 0)
+
+	admitted := Restart_Test {mode = .Expired_On_Worker}
+	testing.expect_value(t, settings_shutdown_restart_probe(t, &admitted), Restart_Result.Timed_Out)
+	testing.expect_value(t, admitted.admissions, 1)
+	testing.expect_value(t, admitted.launches, 0)
+}
+
+@(test)
+settings_shutdown_restart_cancels_when_chores_stop_fails :: proc(t: ^testing.T) {
+	path, err := strings.clone(RESTART_TEST_PATH, os.heap_allocator())
+	if !testing.expect(t, err == .None) do return
+	defer memory.free(path, os.heap_allocator())
+
+	s: Settings
+	search_state: ui.State
+	ui.init(&s.state, nil, nil)
+	ui.init(&search_state, nil, nil)
+	defer {
+		// The test controls the refusal. No real task still borrows these states.
+		ui.destroy(&search_state)
+		ui.destroy(&s.state)
+		_ = ui.chores_stop(bound = SETTINGS_SHUTDOWN_TEST_BOUND)
+	}
+	refuse :: proc(bound: time.Duration) -> bool {
+		assert(bound > 0 && bound <= SETTINGS_SHUTDOWN_TEST_BOUND)
+		return false
+	}
+	deadline := time.monotonic_advance(time.monotonic_now(), SETTINGS_SHUTDOWN_TEST_BOUND)
+	testing.expect(t, !settings_drain(&s, &search_state, deadline, &path, false, false, stop_chores = refuse))
+	testing.expect_value(t, path, "")
+	testing.expect(t, s.state.destroy_started && search_state.destroy_started, "both states stay alive after an unsafe drain")
+	never_launch :: proc(_: string, _: rawptr) -> bool { assert(false, "restart after a failed task pool stop"); return false }
+	testing.expect_value(t, updates_launch_restart(&path, deadline, never_launch), Restart_Result.Not_Requested)
+}

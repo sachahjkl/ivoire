@@ -1,0 +1,146 @@
+#module main
+
+#import "std:os"
+#import "std:strings"
+#import "std:sync"
+time :: #import "std:temporal"
+#import "std:testing"
+#import "std:threads"
+#import "trame:config"
+#import "trame:fsx"
+#import "trame:ui"
+
+Settings_Startup_Probe :: struct {
+	settings: Settings,
+	entered, resume_read: sync.Sema,
+	blocked_read, resumed, writer_started: bool,
+	worker_id: int,
+}
+
+settings_startup_test_close :: proc(s: ^Settings, search_state: ^ui.State) {
+	s.closing = true
+	restart  := ""
+	deadline := time.monotonic_advance(time.monotonic_now(), SETTINGS_SHUTDOWN_TEST_BOUND)
+	assert(settings_drain(s, search_state, deadline, &restart, false, false), "the test still owns the startup state")
+	ui.destroy_finish(&s.state)
+	ui.destroy_finish(search_state)
+}
+
+settings_startup_test_read :: proc(data: rawptr) {
+	probe := (^Settings_Startup_Probe)(data)
+	probe.worker_id = os.current_thread_id()
+	sync.sema_post(&probe.entered)
+	if probe.blocked_read { probe.resumed = sync.sema_wait_with_timeout(&probe.resume_read, SETTINGS_SHUTDOWN_TEST_BOUND) }
+	settings_read_profile(&probe.settings)
+	probe.writer_started = probe.settings.writer.open && probe.settings.writer.file.saver.thread != nil
+}
+
+settings_startup_test_abandon :: proc(t: ^testing.T, blocked_read: bool) {
+	dir, err := os.make_directory_temp("", "ivoire-startup-*", context.temp_allocator)
+	if !testing.expect(t, err == .None) do return
+	defer _ = os.remove_all(dir)
+	path  := fsx.path_join(dir, "prefs")
+	probe := Settings_Startup_Probe {.blocked_read}
+	s     := &probe.settings
+	heap  := os.heap_allocator()
+	prefs_path, path_err := strings.clone(path, heap)
+	if !testing.expect(t, path_err == .None) do return
+	s.files = {prefs = prefs_path, allocator = heap}
+
+	search_state: ui.State
+	ui.init(&s.state, nil, nil)
+	ui.init(&search_state, nil, nil)
+	closed := false
+	defer if !closed {
+		sync.sema_post(&probe.resume_read)
+		settings_startup_test_close(s, &search_state)
+	}
+	if blocked_read {
+		link := ui.task_link(&search_state)
+		if !testing.expect(t, link != nil) do return
+		defer ui.task_link_release(link)
+		reply := ui.task_reply_reserve(link)
+		if !testing.expect(t, reply != nil) do return
+		unexpected :: proc(_: rawptr, _: u64) { assert(false, "shutdown delivered a queued reply") }
+
+		resume :: proc(data: rawptr) { sync.sema_post((^sync.Sema)(data)) }
+		if !testing.expect(t, ui.task_reply_post(reply, unexpected, &probe.resume_read, resume)) do return
+	}
+
+	if !testing.expect(t, settings_submit_read(s, settings_startup_test_read)) do return
+	if !testing.expect(t, sync.sema_wait_with_timeout(&probe.entered, SETTINGS_SHUTDOWN_TEST_BOUND)) do return
+	if !blocked_read {
+		deadline := time.monotonic_advance(time.monotonic_now(), SETTINGS_SHUTDOWN_TEST_BOUND)
+
+		for !ui.posts_pending(&s.state) && time.monotonic_diff(time.monotonic_now(), deadline) > 0 { threads.yield() }
+
+		if !testing.expect(t, ui.posts_pending(&s.state), "the settings result is queued") do return
+	}
+	settings_startup_test_close(s, &search_state)
+	closed = true
+
+	testing.expect(t, probe.worker_id != 0 && probe.worker_id != os.current_thread_id())
+	testing.expect(t, !blocked_read || probe.resumed, "closing released the blocked read")
+	testing.expect(t, probe.writer_started, "the read started its writer before publication")
+	testing.expect(t, !s.ready && !s.writer.open && s.writer.file.saver.thread == nil)
+	testing.expect(t, s.prefs.allocator.procedure == nil && s.files.prefs == "")
+	testing.expect(t, !os.exists(path), "discarding an untouched profile never writes it")
+}
+
+@(test)
+settings_startup_closes_while_profile_is_loading :: proc(t: ^testing.T) { settings_startup_test_abandon(t, true) }
+
+@(test)
+settings_startup_discards_queued_profile :: proc(t: ^testing.T) { settings_startup_test_abandon(t, false) }
+
+@(test)
+settings_startup_refused_read_leaves_no_profile :: proc(t: ^testing.T) {
+	s: Settings
+	search_state: ui.State
+	ui.init(&s.state, nil, nil)
+	ui.init(&search_state, nil, nil)
+	defer settings_startup_test_close(&s, &search_state)
+	ui.post_close(&s.state)
+
+	unexpected :: proc(_: rawptr) { assert(false, "the closed state accepted a read") }
+	testing.expect(t, !settings_submit_read(&s, unexpected))
+	testing.expect_value(t, s.read_pending.load(.Acquire), u32(0))
+	testing.expect(t, !s.ready && !s.writer.open && s.prefs.allocator.procedure == nil)
+}
+
+@(test)
+settings_startup_new_profile_gets_a_writer :: proc(t: ^testing.T) {
+	dir, err := os.make_directory_temp("", "ivoire-new-profile-*", context.temp_allocator)
+	if !testing.expect(t, err == .None) do return
+	defer _ = os.remove_all(dir)
+	path := fsx.path_join(fsx.path_join(dir, "new-profile"), "prefs")
+	heap := os.heap_allocator()
+	prefs_path, path_err := strings.clone(path, heap)
+	if !testing.expect(t, path_err == .None) do return
+
+	New_Profile :: struct {
+		settings: Settings,
+		created_early, started, written: bool,
+	}
+	fixture: New_Profile
+	fixture.settings.files = {prefs = prefs_path, allocator = heap}
+	defer settings_release_profile(&fixture.settings)
+	work :: proc(data: rawptr) {
+		fixture := (^New_Profile)(data)
+		s       := &fixture.settings
+		settings_read_profile(s)
+		fixture.started       = s.writer.open && s.writer.file.saver.thread != nil
+		fixture.created_early = os.exists(s.files.prefs)
+		_        = config.set_int(&s.prefs, VOLUME_PREF, 63)
+		restart := ""
+		fixture.written = settings_save_on_close(&s.writer, &s.prefs, &restart)
+	}
+	deadline := time.monotonic_advance(time.monotonic_now(), SETTINGS_SHUTDOWN_TEST_BOUND)
+	if !testing.expect(t, settings_wait_for_shutdown(work, &fixture, deadline)) do return
+	testing.expect(t, fixture.started && !fixture.created_early && fixture.written)
+	saved := config.prefs_make()
+	defer config.prefs_destroy(&saved)
+	config.register(&saved, PIANO_PREFS)
+	config.load_file(&saved, path, .User)
+	testing.expect_value(t, config.int_of(&saved, VOLUME_PREF), i64(63))
+}

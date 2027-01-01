@@ -69,15 +69,15 @@ development_define :: proc(development: bool) -> string {
 	return development ?"IVOIRE_DEVELOPMENT=true": "IVOIRE_DEVELOPMENT=false"
 }
 
-compile_object :: proc(trame, source, object: string, development: bool = false, release: bool = false) -> bool {
+compile_object :: proc(trame, source, object: string, development: bool = false, mode: string = "") -> bool {
 	command := []string {"formula", "build", "--emit", "obj", "--collection", fmt.temp("trame={}/src", trame),
 		"--collection", fmt.temp("vendor={}/vendor", trame), "--define", development_define(development),
-		source, "-o", object, "--release"}
-	if !release { command = command[:len(command) - 1] }
+		source, "-o", object, mode}
+	if mode == "" { command = command[:len(command) - 1] }
 	return execute(command)
 }
 
-build :: proc(trame: string, development: bool, program: string = PROGRAM, object: string = OBJECT) -> bool {
+build :: proc(trame: string, development: bool, program: string = PROGRAM, object: string = OBJECT, tests: bool = false) -> bool {
 	native := fmt.temp("{}/build/native/libtrame_native.a", trame)
 	if prebuilt := os.get_env("TRAME_NATIVE_PREBUILT", context.temp_allocator); prebuilt != "" {
 		native = fmt.temp("{}/lib/libtrame_native.a", prebuilt)
@@ -86,7 +86,9 @@ build :: proc(trame: string, development: bool, program: string = PROGRAM, objec
 		_ = os.write_standard_error(fmt.temp("Archive native Trame absente : {}.\n", native))
 		return false
 	}
-	if !compile_object(trame, "src", object, development, release = !development) do return false
+	mode := development ?"": "--release"
+	if tests { mode = "--test" }
+	if !compile_object(trame, "src", object, development, mode) do return false
 	defer _ = os.remove(object)
 	decoder := fmt.temp("{}.bank.o", object)
 	defer _ = os.remove(decoder)
@@ -239,7 +241,7 @@ main :: proc() {
 		return
 	}
 	trame := os.get_env("TRAME", context.temp_allocator)
-	if trame == "" { trame = "../trame" }
+	if trame == "" { trame = "ext/trame" }
 	#if target.OS == .Darwin {
 		if !run_darwin(trame, args) { os.exit(1) }
 		return
@@ -296,7 +298,8 @@ run_linux :: proc(trame: string, args: []string) -> bool {
 		define := development_define(development)
 		if !test_module_linux(trame, "src/support", "build/trial", define) { return false }
 		if !test_module_linux(trame, "src/library", "build/library-tests", define) { return false }
-		if !test_module_linux(trame, "src/updates.fm", "build/updates", define) { return false }
+		if !build(trame, development, "build/app-tests", "build/app-tests.o", tests = true) do return false
+		if !execute({ "build/app-tests" }) do return false
 		return test(trame)
 	case "screenshot":
 		path := len(args) == 2 ?args[1]: SCREENSHOT

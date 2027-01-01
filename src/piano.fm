@@ -74,8 +74,7 @@ init_piano :: proc() {
 }
 
 close_piano :: proc() {
-	if headless do return
-	audio.stop()
+	// Library snapshots must outlive the audio worker's last demonstration lookup.
 	audio.quiesce_demo()
 	midi.stop()
 	osc.stop()
@@ -330,6 +329,7 @@ update_access :: proc(state: support.State) {
 	was_blocked := play_blocked()
 	access       = state
 	if play_blocked() || (initial && (state == .Expired || state == .Invalid)) {
+		settings_hide_page()
 		p.metronome = false
 		audio.set_metronome(0)
 		blur()
@@ -339,6 +339,7 @@ update_access :: proc(state: support.State) {
 		settings.show_licence = true
 		hit_count = 0
 	} else if was_blocked {
+		settings_hide_page()
 		p.screen  = .Piano
 		hit_count = 0
 	}
@@ -369,6 +370,7 @@ key :: proc(code: int, down: bool) {
 		return
 	}
 	if code == 1 && down {
+		settings_hide_page()
 		if p.ports { hit_count = 0 }
 		p.menu      = false
 		p.screen    = .Piano

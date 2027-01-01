@@ -13,12 +13,13 @@ jobs:
     timeout-minutes: 30
     outputs:
       trame: ${{ steps.lock.outputs.trame }}
+      artifact-id: ${{ steps.formula.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - id: lock
-        run: jq -er '"trame=" + .nodes.trame.locked.rev' flake.lock >> "$GITHUB_OUTPUT"
+        run: jq -er '"trame=" + .nodes[.nodes[.root].inputs.trame].locked.rev' flake.lock >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: sachahjkl/trame
@@ -27,11 +28,15 @@ jobs:
           persist-credentials: false
       - uses: sachahjkl/deployment-actions/.github/actions/setup-nix@942e4fcca1f1b13e99c3338903e95fa75ddec9b1
       - uses: ./ext/trame/.github/actions/build-formula-darwin
+        id: formula
         with:
           trame: ext/trame
 
   piano:
     needs: compiler
+    permissions:
+      actions: read
+      contents: read
     runs-on: macos-26
     timeout-minutes: 50
     env:
@@ -48,6 +53,8 @@ jobs:
           path: ext/trame
           persist-credentials: false
       - uses: ./ext/trame/.github/actions/setup-formula-darwin
+        with:
+          artifact-id: ${{ needs.compiler.outputs.artifact-id }}
       - name: Verify the piano bank
         run: |
           set -euo pipefail
@@ -75,12 +82,13 @@ jobs:
           grep -q '^appearance\.theme[[:space:]]Champagne$' "$IVOIRE_TEST_PREFS"
           grep -q '^appearance\.zoom[[:space:]]1\.' "$IVOIRE_TEST_PREFS"
           ./build/ivoiretool prepare-resources
-      - name: Test the final settings write on shutdown
+      - name: Test settings startup, shutdown and restart
         timeout-minutes: 5
         run: |
           set -euo pipefail
           ./build/ivoiretool test-shutdown 2>&1 | tee "$RUNNER_TEMP/ivoire-shutdown.log"
-          grep -Fx 'PASS 1 FAIL 0 TOTAL 1' "$RUNNER_TEMP/ivoire-shutdown.log"
+          summary=$(grep -E '^PASS [0-9]+ FAIL [0-9]+ TOTAL [0-9]+$' "$RUNNER_TEMP/ivoire-shutdown.log")
+          test "$summary" = $'PASS 4 FAIL 0 TOTAL 4\nPASS 14 FAIL 0 TOTAL 14'
       - uses: ./ext/trame/.github/actions/package-darwin
         timeout-minutes: 20
         with:

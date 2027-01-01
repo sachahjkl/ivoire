@@ -1,5 +1,8 @@
 # Ivoire
 
+The development shell sets `TRAME` to the locked source. During coordinated builds, Trame clears that variable
+and checks out the selected tag in `ext/trame`. Use that checkout to keep the tested revision independent of sibling projects.
+
 The keyboard is the main surface. A shared key layout keeps pointer hits and painted keys aligned.
 Give each playing surface one uninterrupted reflection. Joining translucent strips left dark seams
 on the sharps at fractional scales. Bake fine grain and distant reflections into a shared material
@@ -242,9 +245,23 @@ Trame owns licence verification and storage. Keep signed updates in Settings.
 Never replace a package managed by Nix. Trust only signed releases for
 the matching product and platform. Keep development builds outside automatic installs.
 On Apple Silicon, delegate bundle replacement to Trame. Use the same update key and stable channel as the other platforms.
-An installed update is ready at the next launch. After shutdown, pass the installed executable to Trame's `setup.launch`.
+An installed update is ready at the next launch. After teardown, a separate worker calls Trame's `setup.launch`.
+Retry only if the worker did not start. A second launch request can open another copy of Ivoire.
 Trame resolves the enclosing bundle and opens it through Launch Services.
 Automatic checks never install it. Do not mix the direct update channel with App Store entitlements.
+On a preference change, publish check-only or off together with the stable channel.
+Prepare the updater on the preference reader. Startup checks process restrictions and creates a thread.
+If the task pool refuses the read, close both interface states without entering the window loop.
+Until the interface accepts the result, the reader owns the updater. A discarded result stops it before releasing preferences.
+Bind the accepted updater to the UI chores pool before the first poll, outside a frame.
+UI initialization starts the pool. Stop the updater before stopping the pool.
+The interface must not wait for the updater mutex. If publication fails, retry on the next poll.
+Exercise both preference values with a running pool while a test worker holds the updater mutex.
+Initialize the test channels through the real updater constructor. Use a Nix path to prevent network work.
+Only the mutex test resets the workerless instance to idle with automatic checks off and its original channel selected.
+Managed installations keep their stopped policy. Test them separately.
+Release the mutex when polling returns or when the barrier expires, so a regression cannot stall the suite.
+Run the Linux update tests with the entire application module. Restart shares the shutdown clock and worker with Settings.
 
 For a future Mac App Store build, use Trame's `store_access` reader with the numeric app ID and
 non-consumable product ID from App Store Connect. Keep the bundle ID `software.froment.ivoire`.

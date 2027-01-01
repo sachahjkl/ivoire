@@ -124,7 +124,7 @@ route_screen :: proc(event: platform.Event) -> bool {
 	return true
 }
 
-window_loop :: proc(window: ^platform.Window) {
+window_loop :: proc(window: ^platform.Window, shutdown_deadline: ^time.Monotonic_Instant) {
 	native_toolbar: rawptr
 	#if build_target.OS == .Darwin {
 		native_toolbar = open_native_toolbar(window)
@@ -140,6 +140,7 @@ window_loop :: proc(window: ^platform.Window) {
 	defer search.window = nil
 	_ = platform.drop_target_enable(window, true)
 	defer platform.drop_target_enable(window, false)
+	defer settings_begin_shutdown(shutdown_deadline, window, &settings)
 	chrome_layout := layout_for(window.size, window.dpi_scale)
 	set_title_regions(window, chrome_layout)
 	selector_open := false
@@ -158,6 +159,7 @@ window_loop :: proc(window: ^platform.Window) {
 
 	for !platform.is_closed(window) {
 		events := platform.poll_events(window, false)
+		if platform.is_closed(window) do break
 		settings_poll()
 		if !settings.ready {
 			platform.wait_event(window, 4)
@@ -446,59 +448,77 @@ parse_options :: proc(args: []string) -> (Options, bool) {
 	strings.ascii_equal_fold(suffix, ".ivoirelicence")
 }
 
-run :: proc(options: Options) -> bool {
+run_open_surface :: proc(window: ^^platform.Window, _: rawptr) -> bool {
+	ok: bool
+	if headless {
+		ok = render.init_offscreen(&surface.renderer, WINDOW_SIZE, software = build_target.OS != .Darwin)
+	} else {
+		platform.set_app_id("ivoire")
+		window^ = platform.open_window("Ivoire", WINDOW_SIZE, integrated_title = INTEGRATED_TITLE)
+		if window^ == nil {
+			_ = os.write_standard_error("Ivoire: cannot open the window.\n")
+			return false
+		}
+		ok = render.init_window(&surface.renderer, window^, window^.size)
+	}
+	if !ok {
+		_ = os.write_standard_error(fmt.temp("Ivoire: {}\n", render.init_failure_text(&surface.renderer, context.temp_allocator)))
+	}
+	return ok
+}
+
+run :: proc(options: Options, open_surface: proc(window: ^^platform.Window, user: rawptr) -> bool = run_open_surface,
+	open_user: rawptr = nil) -> bool {
 	headless = options.headless
 	if !headless { _ = platform.dragdrop_thread_init() }
 	if headless { access = .Trial }
+
+	shutdown_deadline: time.Monotonic_Instant
+	defer platform.shutdown_end()
 	font.init(&surface.fonts)
 	defer font.destroy(&surface.fonts)
+	window: ^platform.Window
+	defer if window != nil { platform.destroy_window(window) }
+	surface_opened, textures_loaded, interface_initialized, piano_started: bool
+	defer if surface_opened {
+		draw.destroy(&surface.drawing)
+		render.destroy(&surface.renderer)
+	}
+	defer if textures_loaded {
+		render.destroy_texture(&surface.renderer, key_surfaces)
+		render.destroy_texture(&surface.renderer, lamps)
+		render.destroy_texture(&surface.renderer, rotor)
+		render.destroy_texture(&surface.renderer, brass_face)
+		render.destroy_texture(&surface.renderer, materials)
+		render.destroy_texture(&surface.renderer, wordmark)
+		render.destroy_texture(&surface.renderer, walnut)
+	}
+	defer if interface_initialized { settings_destroy(piano_started, shutdown_deadline) }
+	// A partial startup retires the resources it acquired under the same scope as a full run.
+	defer { settings_begin_shutdown(&shutdown_deadline, window, interface_initialized ? & settings: nil) }
+
 	ok: bool
 	surface.face, ok = font.load_embedded(&surface.fonts, #load("assets/SourceSans3-Semibold.ttf"))
 	if !ok {
 		_ = os.write_standard_error("Ivoire: cannot load the font.\n")
 		return false
 	}
-	search_init()
-	defer search_destroy()
-
-	window: ^platform.Window
-	defer if window != nil { platform.destroy_window(window) }
-	if headless {
-		ok = render.init_offscreen(&surface.renderer, WINDOW_SIZE, software = build_target.OS != .Darwin)
-	} else {
-		platform.set_app_id("ivoire")
-		window = platform.open_window("Ivoire", WINDOW_SIZE, integrated_title = INTEGRATED_TITLE)
-		if window == nil {
-			_ = os.write_standard_error("Ivoire: cannot open the window.\n")
-			return false
-		}
-		ok = render.init_window(&surface.renderer, window, window.size)
-	}
-	if !ok {
-		_ = os.write_standard_error(fmt.temp("Ivoire: {}\n", render.init_failure_text(&surface.renderer, context.temp_allocator)))
-		return false
-	}
-	defer render.destroy(&surface.renderer)
+	if !open_surface(&window, open_user) do return false
 	draw.init(&surface.drawing, &surface.renderer, &surface.fonts)
-	defer draw.destroy(&surface.drawing)
+	surface_opened = true
 	if !load_finish() do return false
-	defer render.destroy_texture(&surface.renderer, walnut)
-	defer render.destroy_texture(&surface.renderer, wordmark)
-	defer render.destroy_texture(&surface.renderer, materials)
-	defer render.destroy_texture(&surface.renderer, brass_face)
-	defer render.destroy_texture(&surface.renderer, rotor)
-	defer render.destroy_texture(&surface.renderer, lamps)
-	defer render.destroy_texture(&surface.renderer, key_surfaces)
+	textures_loaded = true
 	if headless { audio.prepare_instruments() }
-	settings_init(window)
-	defer settings_destroy()
+	search_init()
+	interface_initialized = true
+	if !settings_init(window) do return false
 	if options.test && !test_piano() {
 		_ = os.write_standard_error("Ivoire: piano check failed.\n")
 		return false
 	}
 	init_piano()
+	piano_started = !headless
 	if headless { settings_apply(nil, "", &settings.prefs) }
-	defer close_piano()
 
 	if headless {
 		if options.test {
@@ -541,7 +561,7 @@ run :: proc(options: Options) -> bool {
 		}
 		return render_offscreen(options.screenshot_path)
 	}
-	window_loop(window)
+	window_loop(window, &shutdown_deadline)
 	return true
 }
 

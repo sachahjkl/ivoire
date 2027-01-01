@@ -1,0 +1,180 @@
+#module main
+
+#import "std:memory"
+#import "std:os"
+#import "std:strings"
+time :: #import "std:temporal"
+#import "std:testing"
+#import "std:threads"
+#import "trame:config"
+#import "trame:fsx"
+#import "trame:platform"
+#import "trame:prefs_page"
+
+settings_test_publish_writer :: proc(writer: ^config.User_Writer, prefs: ^config.Prefs) -> bool {
+	deadline := time.monotonic_advance(time.monotonic_now(), SETTINGS_SHUTDOWN_TEST_BOUND)
+
+	for {
+		config.user_writer_save(writer, prefs)
+		if writer.version == prefs.user_version do return true
+		if time.monotonic_now() >= deadline do return false
+		threads.yield()
+	}
+}
+
+@(test)
+settings_shutdown_preserves_final_write_after_retry :: proc(t: ^testing.T) {
+	dir, err := os.make_directory_temp("", "ivoire-shutdown-*", context.temp_allocator)
+	if !testing.expect(t, err == .None, "Cannot create a temporary directory") do return
+	defer _ = os.remove_all(dir)
+	path := fsx.path_join(dir, "prefs")
+
+	Write_Test :: struct {
+		prefs:   config.Prefs,
+		writer:  config.User_Writer,
+		restart: string,
+		budgets: [2]time.Duration,
+		attempts, worker_id: int,
+		written: bool,
+	}
+	executable, clone_err := strings.clone("installed-ivoire", os.heap_allocator())
+	if !testing.expect(t, clone_err == .None) do return
+	state := Write_Test {prefs = config.prefs_make(), restart = executable}
+	defer memory.free(state.restart, os.heap_allocator())
+	defer config.prefs_destroy(&state.prefs)
+	defs := [1]config.Def {{name = prefs_page.PLACEMENT_PREF, kind = .String}}
+	config.register(&state.prefs, defs)
+	config.user_writer_start(&state.writer, &state.prefs, path)
+	defer config.user_writer_stop(&state.writer, &state.prefs)
+
+	config.set_string(&state.prefs, prefs_page.PLACEMENT_PREF, "first")
+	config.user_writer_save(&state.writer, &state.prefs)
+	config.set_string(&state.prefs, prefs_page.PLACEMENT_PREF, "last")
+	drain :: proc(data: rawptr) {
+		state := (^Write_Test)(data)
+		state.worker_id = os.current_thread_id()
+		state.written   = settings_save_on_close(&state.writer, &state.prefs, &state.restart)
+	}
+
+	attempt :: proc(work: proc(rawptr), data: rawptr, bound: time.Duration) -> bool {
+		state := (^Write_Test)(data)
+		if state.attempts < len(state.budgets) { state.budgets[state.attempts] = bound }
+		state.attempts += 1
+		if state.attempts == 1 do return false
+		return platform.run_shutdown(work, data, bound)
+	}
+	main_id  := os.current_thread_id()
+	deadline := time.monotonic_advance(time.monotonic_now(), SETTINGS_SHUTDOWN_TEST_BOUND)
+	if !testing.expect(t, settings_wait_for_shutdown(drain, &state, deadline, run = attempt)) do return
+	testing.expect_value(t, state.attempts, 2)
+	testing.expect(t, state.budgets[1] > 0 && state.budgets[1] < state.budgets[0], "the retry only gets the remaining budget")
+	testing.expect(t, state.worker_id != 0 && state.worker_id != main_id, "drain the writer off the main thread")
+	testing.expect(t, state.written, "the final preference write succeeded")
+	testing.expect_value(t, state.restart, "installed-ivoire")
+	testing.expect(t, raw_data(state.restart) == raw_data(executable), "keep the owned restart path")
+
+	saved := config.prefs_make()
+	defer config.prefs_destroy(&saved)
+	config.register(&saved, defs)
+	config.load_file(&saved, path, .User)
+	testing.expect_value(t, config.string_of(&saved, prefs_page.PLACEMENT_PREF), "last")
+}
+
+@(test)
+settings_shutdown_cancels_restart_after_a_reported_write_failure :: proc(t: ^testing.T) {
+	dir, err := os.make_directory_temp("", "ivoire-shutdown-failed-*", context.temp_allocator)
+	if !testing.expect(t, err == .None, "create a temporary directory") do return
+	defer _ = os.remove_all(dir)
+	parent := fsx.path_join(dir, "blocked")
+	if !testing.expect(t, os.write_entire_file(parent, transmute([]u8) "a file cannot contain a directory") == .None) do return
+	path := fsx.path_join(parent, "prefs")
+
+	Failed_Write :: struct {
+		prefs:   config.Prefs,
+		writer:  config.User_Writer,
+		restart: string,
+		verified, error_consumed, written: bool,
+	}
+	executable, clone_err := strings.clone("installed-ivoire", os.heap_allocator())
+	if !testing.expect(t, clone_err == .None) do return
+	state := Failed_Write {prefs = config.prefs_make(), restart = executable}
+	defer memory.free(state.restart, os.heap_allocator())
+	defer config.prefs_destroy(&state.prefs)
+	defs := [1]config.Def {{name = prefs_page.PLACEMENT_PREF, kind = .String}}
+	config.register(&state.prefs, defs)
+	config.user_writer_start(&state.writer, &state.prefs, path)
+	defer config.user_writer_stop(&state.writer, &state.prefs)
+	config.set_string(&state.prefs, prefs_page.PLACEMENT_PREF, "last")
+	if !testing.expect(t, settings_test_publish_writer(&state.writer, &state.prefs), "the failed path accepted the final preferences") do return
+
+	drain :: proc(data: rawptr) {
+		state         := (^Failed_Write)(data)
+		state.verified = config.user_writer_verify(&state.writer)
+		state.error_consumed = config.user_writer_failed(&state.writer) && !config.user_writer_failed(&state.writer)
+		state.written        = settings_save_on_close(&state.writer, &state.prefs, &state.restart)
+	}
+	deadline := time.monotonic_advance(time.monotonic_now(), SETTINGS_SHUTDOWN_TEST_BOUND)
+	if !testing.expect(t, settings_wait_for_shutdown(drain, &state, deadline), "the shutdown worker finished") do return
+	testing.expect(t, !state.verified && state.error_consumed, "the failed write was reported before closing")
+	testing.expect(t, !state.written && !state.writer.open, "the writer still closed")
+	testing.expect_value(t, state.restart, "")
+}
+
+@(test)
+settings_shutdown_retries_transient_profile_write :: proc(t: ^testing.T) {
+	dir, err := os.make_directory_temp("", "ivoire-write-retry-*", context.temp_allocator)
+	if !testing.expect(t, err == .None) do return
+	defer _ = os.remove_all(dir)
+	parent := fsx.path_join(dir, "blocked")
+	if !testing.expect(t, os.write_entire_file(parent, nil) == .None) do return
+	path   := fsx.path_join(parent, "prefs")
+	window := platform.open_window_offscreen("Ivoire writer wake test", {1, 1})
+	if !testing.expect(t, window != nil) do return
+	defer platform.destroy_window(window)
+
+	Probe :: struct {
+		prefs:   config.Prefs,
+		writer:  config.User_Writer,
+		restart: string,
+		verified, saved: bool,
+	}
+	executable, clone_err := strings.clone("installed-ivoire", os.heap_allocator())
+	if !testing.expect(t, clone_err == .None) do return
+	probe := Probe {prefs = config.prefs_make(), restart = executable}
+	defer memory.free(probe.restart, os.heap_allocator())
+	defer config.prefs_destroy(&probe.prefs)
+	config.register(&probe.prefs, PIANO_PREFS)
+	config.user_writer_start(&probe.writer, &probe.prefs, path)
+	defer config.user_writer_stop(&probe.writer, &probe.prefs)
+	if !testing.expect(t, prefs_page.user_writer_wake_on(&probe.writer, window), "the writer retains the window wake target") do return
+	testing.expect(t, !prefs_page.user_writer_wake_on(&probe.writer, window), "the writer refuses rebinding")
+	_ = platform.poll_events(window, false)
+	_ = platform.take_wake(window)
+	config.set_int(&probe.prefs, VOLUME_PREF, 40)
+	if !testing.expect(t, settings_test_publish_writer(&probe.writer, &probe.prefs)) do return
+
+	verify :: proc(data: rawptr) {
+		probe         := (^Probe)(data)
+		probe.verified = config.user_writer_verify(&probe.writer)
+	}
+	deadline := time.monotonic_advance(time.monotonic_now(), SETTINGS_SHUTDOWN_TEST_BOUND)
+	if !testing.expect(t, settings_wait_for_shutdown(verify, &probe, deadline)) do return
+	_ = platform.poll_events(window, false)
+	testing.expect(t, platform.take_wake(window), "the failed write wakes the window")
+	testing.expect(t, !probe.verified && config.user_writer_failed(&probe.writer), "the interface observes the failed write")
+	if !testing.expect(t, os.remove(parent) == .None) do return
+
+	close_writer :: proc(data: rawptr) {
+		probe      := (^Probe)(data)
+		probe.saved = settings_save_on_close(&probe.writer, &probe.prefs, &probe.restart)
+	}
+	deadline = time.monotonic_advance(time.monotonic_now(), SETTINGS_SHUTDOWN_TEST_BOUND)
+	if !testing.expect(t, settings_wait_for_shutdown(close_writer, &probe, deadline)) do return
+	testing.expect(t, probe.saved, "closing retried the write after the filesystem recovered")
+	testing.expect_value(t, probe.restart, "installed-ivoire")
+	saved := config.prefs_make()
+	defer config.prefs_destroy(&saved)
+	config.register(&saved, PIANO_PREFS)
+	config.load_file(&saved, path, .User)
+	testing.expect_value(t, config.int_of(&saved, VOLUME_PREF), i64(40))
+}

@@ -6,6 +6,8 @@ fmt :: #import "std:format"
 #import "std:memory"
 #import "std:os"
 #import "std:strings"
+#import "std:sync"
+time :: #import "std:temporal"
 #import "std:threads"
 #import "trame:config"
 #import "trame:font"
@@ -16,6 +18,7 @@ fmt :: #import "std:format"
 #import "trame:prefs_page"
 #import "trame:render"
 #import "trame:ui"
+#import "trame:update"
 #import "audio"
 #import "product"
 #import "support"
@@ -50,11 +53,13 @@ SETTINGS_PAGES := [9]prefs_page.Page_Info {
 }
 
 Settings :: struct {
-	state:     ui.State,
-	window:    ^platform.Window,
-	files:     prefs_page.Program_Files,
-	prefs:     config.Prefs,
-	writer:    config.User_Writer,
+	state:        ui.State,
+	window:       ^platform.Window,
+	files:        prefs_page.Program_Files,
+	prefs:        config.Prefs,
+	writer:       config.User_Writer,
+	read_pending: sync.Futex,
+	pending_updater: ^update.Updater,
 	page:      prefs_page.Page,
 	standard:  prefs_page.Standard_Watch,
 	pacer:     render.Pacer,
@@ -75,8 +80,17 @@ Settings :: struct {
 settings: Settings
 
 settings_read :: proc(data: rawptr) {
-	s        := (^Settings)(data)
-	s.files   = prefs_page.program_files(support.PROGRAM, memory = headless)
+	s      := (^Settings)(data)
+	s.files = prefs_page.program_files(support.PROGRAM)
+	settings_read_profile(s)
+	settings_read_language(s)
+	if path := config.string_of(&s.prefs, prefs_page.EMOJI_FONT_PREF); path != "" {
+		font.set_emoji_source(&surface.fonts, path)
+	}
+	s.pending_updater = updates_prepare(s.window, &s.prefs)
+}
+
+settings_read_profile :: proc(s: ^Settings) {
 	defaults := prefs_page.STANDARD_DEFAULTS
 	defaults.app_name, defaults.theme = "Ivoire", "Champagne"
 	#if MAC_PIANO {
@@ -96,7 +110,12 @@ settings_read :: proc(data: rawptr) {
 		_, problems := config.load_file(&s.prefs, s.files.prefs, .User)
 
 		for problem in collections.to_slice(&problems) { _ = os.write_standard_error(fmt.temp("{}\n", problem)) }
+
+		config.user_writer_start(&s.writer, &s.prefs, s.files.prefs)
 	}
+}
+
+settings_read_language :: proc(s: ^Settings) {
 	catalogs := [3]i18n.Catalog {
 		{"fr", #load("lang/fr.txt", string)}, {"fr", #load("lang/lessons.txt", string)},
 		{"fr", #load("lang/updates-fr.txt", string)},
@@ -104,10 +123,20 @@ settings_read :: proc(data: rawptr) {
 	prefs_page.language_start(&s.prefs, catalogs)
 }
 
-settings_read_discard :: proc(data: rawptr) {
-	s := (^Settings)(data)
+settings_release_profile :: proc(s: ^Settings) {
 	config.prefs_destroy(&s.prefs)
 	prefs_page.program_files_destroy(&s.files)
+}
+
+settings_read_finished :: proc(data: rawptr) {
+	s := (^Settings)(data)
+	if s.read_pending.exchange(0, .Acq_Rel) != 0 { sync.futex_signal(&s.read_pending) }
+}
+
+settings_submit_read :: proc(s: ^Settings, read: proc(rawptr) = settings_read) -> bool {
+	s.read_pending.store(1, .Relaxed)
+	// A refused submission calls the loss callback on the interface thread.
+	return ui.task(&s.state, read, settings_loaded, s, settings_read_finished)
 }
 
 settings_changed :: proc(_: rawptr, name: string, prefs: ^config.Prefs) {
@@ -191,15 +220,10 @@ settings_instruments :: proc(s: ^Settings) {
 
 settings_loaded :: proc(data: rawptr, _: u64) {
 	s := (^Settings)(data)
-	if s.closing {
-		settings_read_discard(s)
-		return
-	}
+	defer settings_read_finished(data)
+	if s.closing do return
 	prefs_page.themes_file_init(&s.themes, s.files.themes, ui.THEMES)
 	ui.file_dialog_memory(&s.state, s.files.file_dialogs)
-	if path := config.string_of(&s.prefs, prefs_page.EMOJI_FONT_PREF); path != "" {
-		font.set_emoji_source(&surface.fonts, path)
-	}
 	// AppKit owns the title bar even when a shared profile asks for integrated controls.
 	title_window := s.window #if INTEGRATED_TITLE else nil
 	prefs_page.standard_watch(&s.standard, &s.prefs, &s.state,
@@ -216,7 +240,7 @@ settings_loaded :: proc(data: rawptr, _: u64) {
 		s.licence.options = options
 		s.licence.read    = true
 	} else {
-		config.user_writer_start(&s.writer, &s.prefs, s.files.prefs)
+		_ = prefs_page.user_writer_wake_on(&s.writer, s.window)
 		prefs_page.placement_restore(&s.placement, &s.prefs, s.window)
 		prefs_page.licence_init(&s.licence, &s.state, options)
 
@@ -227,7 +251,7 @@ settings_loaded :: proc(data: rawptr, _: u64) {
 			}
 		}
 
-		updates_init(s.window, &s.prefs)
+		updates_accept(s.window, &s.prefs, &s.pending_updater)
 	}
 	config.watch(&s.prefs, "", settings_changed, nil)
 	settings_instruments(s)
@@ -235,7 +259,7 @@ settings_loaded :: proc(data: rawptr, _: u64) {
 	s.ready = true
 }
 
-settings_init :: proc(window: ^platform.Window) {
+settings_init :: proc(window: ^platform.Window) -> bool {
 	settings.window = window
 	#if !MAC_PIANO {
 		ui.set_app_look(&settings.theme, ui.App_Look {
@@ -249,44 +273,36 @@ settings_init :: proc(window: ^platform.Window) {
 	}
 	ui.init(&settings.state, &surface.fonts, &settings.theme)
 	if headless {
-		settings_read(&settings)
+		settings.files = prefs_page.program_files(support.PROGRAM, memory = true)
+		settings_read_profile(&settings)
+		settings_read_language(&settings)
 		settings_loaded(&settings, 0)
-	} else {
-		ui.task(&settings.state, settings_read, settings_loaded, &settings, settings_read_discard)
+	} else if !settings_submit_read(&settings) {
+		_ = os.write_standard_error("Ivoire: cannot start loading preferences.\n")
+		return false
 	}
+	return true
 }
 
-settings_destroy :: proc() {
-	s        := &settings
-	s.closing = true
-	#if target.OS == .Darwin {
-		if !headless { platform.darwin_close_panels(s.window) }
+settings_destroy :: proc(piano_started: bool, deadline: time.Monotonic_Instant) {
+	s := &settings
+	ui.task_cancel(&search.paste_task)
+	if piano_started { audio.stop() }
+	if !settings_drain(s, &search.state, deadline, &updates.restart, piano_started, save_settings = !headless && s.ready) {
+		os.exit(time.monotonic_now() >= deadline ?SHUTDOWN_EXPIRED_EXIT: 1)
 	}
 	if s.ready {
-		if !headless {
-			prefs_page.flush(&s.page)
-			#if target.OS == .Darwin {
-				prefs_page.placement_keep(&s.placement, &s.prefs, s.window)
-				if !settings_drain_darwin(s) {
-					_ = os.write_standard_error("Ivoire: cannot start the shutdown worker. The last settings changes can be lost.\n")
-					os.exit(1)
-				}
-			} else {
-				updates_destroy()
-				prefs_page.placement_keep(&s.placement, &s.prefs, s.window)
-				config.user_writer_stop(&s.writer, &s.prefs)
-			}
-		}
 		prefs_page.standard_unwatch(&s.standard)
 		prefs_page.destroy(&s.page)
 	}
-	ui.destroy(&s.state)
+	ui.destroy_finish(&s.state)
+	search_destroy_finish()
+	ui.theme_destroy(&s.theme)
 	if !s.ready do return
 	prefs_page.licence_end(&s.licence)
 	prefs_page.placement_keeper_destroy(&s.placement)
 	prefs_page.themes_file_destroy(&s.themes)
-	ui.theme_destroy(&s.theme)
-	settings_read_discard(s)
+	settings_release_profile(s)
 }
 
 settings_poll :: proc() {
@@ -304,7 +320,7 @@ settings_poll :: proc() {
 	}
 	if s.show_licence && access != .Loading {
 		s.show_licence = false
-		prefs_page.flush(&s.page)
+		settings_hide_page()
 		activate(.Licence, 0)
 	}
 	if prefs_page.themes_file_poll(&s.themes, &s.state) || s.scheme != platform.color_scheme_serial() {
@@ -315,9 +331,14 @@ settings_poll :: proc() {
 	if config.user_writer_failed(&s.writer) { s.write_failed = true }
 }
 
+settings_hide_page :: proc() {
+	if p.screen == .Settings { prefs_page.leave(&settings.page) }
+}
+
 settings_boxes :: proc(s: ^Settings) {
-	desk := p.screen == .Licence
-	escape := !ui.file_dialog_shown(&s.state) && (desk ?
+	desk      := p.screen == .Licence
+	can_leave := !play_blocked() && !ui.file_dialog_shown(&s.state)
+	escape := can_leave && (desk ?
 		!s.licence.confirm && ui.key_press(.Escape): prefs_page.escape_leaves(&s.page))
 	leave := escape || ui.key_press(desk ? .L: .Comma, {.Ctrl})
 	#if MAC_PIANO {
@@ -361,11 +382,12 @@ settings_boxes :: proc(s: ^Settings) {
 			}
 		}
 	}
-	if leave && !play_blocked() && !ui.file_dialog_shown(&s.state) {
-		prefs_page.flush(&s.page)
+	if leave && can_leave {
+		if desk || !escape { prefs_page.leave(&s.page) }
 		s.licence.confirm = false
 		ui.line_edit_wipe(&s.licence.key)
 		p.screen = .Piano
+		return
 	}
 	if desk {
 		licence_desk(s)

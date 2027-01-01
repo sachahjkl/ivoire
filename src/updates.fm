@@ -3,12 +3,14 @@
 #import "std:memory"
 #import "std:os"
 #import "std:strings"
+time :: #import "std:temporal"
 #import "std:testing"
 #import "trame:config"
 #import "trame:i18n"
 #import "trame:platform"
 #import "trame:prefs_page"
 #import "trame:setup"
+#import "trame:ui"
 #import "trame:update"
 #import "product"
 
@@ -48,23 +50,37 @@ updates_options :: proc(o: ^prefs_page.Page_Options) {
 	o.updater = updates.updater
 	if o.updater == nil do return
 	o.restart = proc(user: rawptr) {
-		if update.status(updates.updater).phase != .Installed do return
+		if updates.restart != "" || update.status(updates.updater).phase != .Installed do return
 		// Keep the installed path before stopping the updater.
-		updates.restart = strings.clone(updates.updater.options.exe, os.heap_allocator()) or { return }
-		platform.request_close(updates.window)
+		exe := strings.clone(updates.updater.options.exe, os.heap_allocator()) or { return }
+		if !platform.request_close(updates.window) { memory.free(exe, os.heap_allocator()); return }
+		updates.restart = exe
 	}
 }
 
-updates_init :: proc(window: ^platform.Window, prefs: ^config.Prefs) {
-	if product.DEVELOPMENT || update.PLATFORM == "" || product.UPDATE.public_key == "" do return
+updates_prepare :: proc(window: ^platform.Window, prefs: ^config.Prefs) -> ^update.Updater {
+	if product.DEVELOPMENT || update.PLATFORM == "" || product.UPDATE.public_key == "" do return nil
 	folder, _ := prefs_page.update_source(prefs)
-	updates.window, updates.prefs = window, prefs
-	updates.updater = update.updater_start({
+	return update.updater_start({
 			product = product.UPDATE, current = product.VERSION, channel = product.UPDATE_CHANNEL,
 			folder     = folder != "" ?folder: product.UPDATE_FOLDER,
 			user_agent = "ivoire/" + product.VERSION,
 			news = proc(user: rawptr) { platform.wake((^platform.Window)(user)) }, user = window,
 		})
+}
+
+updates_discard :: proc(pending: ^^update.Updater) {
+	if pending^ == nil do return
+	update.updater_stop(pending^)
+	pending^ = nil
+}
+
+updates_accept :: proc(window: ^platform.Window, prefs: ^config.Prefs, pending: ^^update.Updater) {
+	if pending^ == nil do return
+	updates.window, updates.prefs = window, prefs
+	updates.updater = pending^
+	pending^        = nil
+	update.updater_policy_tasks(updates.updater, ui.chores())
 	_ = updates_poll()
 }
 
@@ -72,8 +88,9 @@ updates_poll :: proc() -> bool {
 	if updates.updater == nil do return false
 	automatic := config.bool_of(updates.prefs, prefs_page.UPDATE_AUTO_PREF)
 	if automatic != updates.automatic {
-		updates.automatic = automatic
-		update.set_auto(updates.updater, automatic ? .Check: .Off)
+		if update.publish_policy(updates.updater, automatic ? .Check: .Off, product.UPDATE_CHANNEL) {
+			updates.automatic = automatic
+		}
 	}
 	serial := update.status(updates.updater).serial
 	if serial == updates.serial do return false
@@ -86,19 +103,63 @@ updates_destroy :: proc() {
 	updates = {restart = updates.restart}
 }
 
+updates_cancel_restart :: proc(restart: ^string) {
+	if restart^ == "" do return
+	memory.free(restart^, os.heap_allocator())
+	restart^ = ""
+	_        = os.write_standard_error("Ivoire: automatic restart cancelled. Start Ivoire again to use the installed update.\n")
+}
+
+// Allow Launch Services to finish or clean up its request within a separate budget after teardown.
+RESTART_BOUND :: 12 * time.Second
+
+Restart_Result :: enum { Not_Requested, Launched, Launch_Failed, Timed_Out }
+Restart_Launch :: proc(exe: string, user: rawptr) -> bool
+
+Restart_Work :: struct {
+	exe:      string,
+	deadline: time.Monotonic_Instant,
+	launch:   Restart_Launch,
+	user:     rawptr,
+	clock:    Shutdown_Clock,
+	result:   Restart_Result,
+}
+
+updates_launch_restart :: proc(restart: ^string, deadline: time.Monotonic_Instant, launch: Restart_Launch, user: rawptr = nil,
+	run: Shutdown_Runner = platform.run_shutdown, clock: Shutdown_Clock = settings_shutdown_now) -> Restart_Result {
+	if restart^ == "" do return .Not_Requested
+	job     := Restart_Work {exe = restart^, .deadline, .launch, .user, .clock, result = .Timed_Out}
+	restart^ = ""
+	defer memory.free(job.exe, os.heap_allocator())
+
+	work :: proc(data: rawptr) {
+		job := (^Restart_Work)(data)
+		// Admission may succeed just before the deadline, but the callback must still be able to start on time.
+		if time.monotonic_diff(job.clock(data), job.deadline) <= 0 do return
+		job.result = job.launch(job.exe, job.user) ? .Launched: .Launch_Failed
+	}
+	if !settings_wait_for_shutdown(work, &job, deadline, run = run, clock = clock) do return .Timed_Out
+	return job.result
+}
+
 updates_restart :: proc() {
-	exe := updates.restart
-	if exe == "" do return
-	updates.restart = ""
-	defer memory.free(exe, os.heap_allocator())
-	if !setup.launch(exe) {
-		_ = os.write_standard_error("Ivoire: restart failed. Start Ivoire again.\n")
+	deadline := time.monotonic_advance(time.monotonic_now(), RESTART_BOUND)
+	launch :: proc(exe: string, _: rawptr) -> bool { return setup.launch(exe) }
+	switch updates_launch_restart(&updates.restart, deadline, launch) {
+	case .Not_Requested, .Launched:
+	case .Launch_Failed:
+		_ = os.write_standard_error("Ivoire: could not launch the installed update. Start Ivoire again.\n")
+	case .Timed_Out:
+		_ = os.write_standard_error("Ivoire: automatic restart timed out. If Ivoire did not reopen, start it again.\n")
 	}
 }
 
 #if #config(TEST, false) {
 	@(test)
 	updates_managed :: proc(t: ^testing.T) {
+		before := updates
+		updates = {}
+		defer updates = before
 		prefs := config.prefs_make()
 		defer config.prefs_destroy(&prefs)
 		defaults := prefs_page.STANDARD_DEFAULTS
@@ -108,21 +169,26 @@ updates_restart :: proc() {
 		testing.expect(t, !config.bool_of(&prefs, prefs_page.UPDATE_AUTO_PREF))
 		testing.expect(t, config.set_from_string(&prefs, prefs_page.UPDATE_AUTO_PREF, "true", .User) == .None)
 		if product.DEVELOPMENT || update.PLATFORM == "" || product.UPDATE.public_key == "" {
-			updates_init(nil, &prefs)
+			pending := updates_prepare(nil, &prefs)
+			updates_accept(nil, &prefs, &pending)
 			testing.expect(t, updates.updater == nil && updates_status(nil, prefs_page.UPDATE_AUTO_PREF) != "")
 			updates_destroy()
 		}
-		updates.prefs   = &prefs
-		updates.updater = update.updater_start({product = product.UPDATE, exe = "/nix/store/test/bin/ivoire"})
+		options := update.Updater_Options {product = product.UPDATE, exe = "/nix/store/test/bin/ivoire", channel = product.UPDATE_CHANNEL}
+		pending := update.updater_start(options)
+		updates_discard(&pending)
+		testing.expect(t, pending == nil && updates.updater == nil)
+		pending = update.updater_start(options)
+		defer ui.chores_stop()
+		updates_accept(nil, &prefs, &pending)
 		defer updates_destroy()
-		_ = updates_poll()
-		testing.expect(t, updates.updater.auto == .Check)
+		testing.expect(t, pending == nil && updates.updater != nil && updates.automatic)
+		updates_discard(&pending)
 		update.check_now(updates.updater)
 		update.install_now(updates.updater)
 		testing.expect(t, updates_poll() && !updates_poll())
-		testing.expect(t, update.status(updates.updater).phase == .Managed)
-		testing.expect(t, config.set_from_string(&prefs, prefs_page.UPDATE_AUTO_PREF, "false", .User) == .None)
-		_ = updates_poll()
-		testing.expect(t, updates.updater.auto == .Off)
+		// Managed executables have no worker, even after a manual check.
+		testing.expect_value(t, update.status(updates.updater).phase, update.Phase.Managed)
+		testing.expect_value(t, updates.updater.auto, update.Auto_Mode.Off)
 	}
 }

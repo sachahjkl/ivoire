@@ -1,0 +1,130 @@
+#module main
+
+#import "std:os"
+time :: #import "std:temporal"
+#import "std:testing"
+#import "trame:config"
+#import "trame:fsx"
+#import "trame:platform"
+#import "trame:prefs_page"
+#import "trame:ui"
+
+@(test)
+settings_shutdown_scope_stays_armed_between_workers :: proc(t: ^testing.T) {
+	deadline := time.monotonic_advance(time.monotonic_now(), SETTINGS_SHUTDOWN_TEST_BOUND)
+	count: int
+	work :: proc(data: rawptr) { (^int)(data)^ += 1 }
+	{
+		if !testing.expect(t, settings_admit_shutdown(deadline)) do return
+		defer platform.shutdown_end()
+		if !testing.expect(t, settings_wait_for_shutdown(work, &count, deadline)) do return
+		testing.expect(t, !platform.shutdown_begin(deadline), "the scope still owns admission between workers")
+		if !testing.expect(t, settings_wait_for_shutdown(work, &count, deadline)) do return
+		testing.expect(t, !platform.shutdown_begin(deadline), "worker completion does not end the scope")
+	}
+	testing.expect_value(t, count, 2)
+	if testing.expect(t, platform.shutdown_begin(deadline), "scope admission resumes after the end") { platform.shutdown_end() }
+}
+
+@(test)
+settings_shutdown_scope_retries_refused_begin :: proc(t: ^testing.T) {
+	Probe :: struct {
+		first, second: time.Monotonic_Instant,
+		attempts:      int,
+	}
+	probe: Probe
+	begin :: proc(deadline: time.Monotonic_Instant, data: rawptr) -> bool {
+		probe := (^Probe)(data)
+		probe.attempts += 1
+		if probe.attempts == 1 { probe.first = deadline; return false }
+		probe.second = deadline
+		return platform.shutdown_begin(deadline)
+	}
+	testing.expect(t, !settings_admit_shutdown(time.monotonic_now(), begin = begin, user = &probe))
+	testing.expect_value(t, probe.attempts, 0)
+	deadline := time.monotonic_advance(time.monotonic_now(), SETTINGS_SHUTDOWN_TEST_BOUND)
+	if !testing.expect(t, settings_admit_shutdown(deadline, begin = begin, user = &probe)) do return
+	defer platform.shutdown_end()
+	testing.expect_value(t, probe.attempts, 2)
+	testing.expect(t, probe.first == deadline && probe.second == deadline, "retry keeps the original deadline")
+}
+
+@(test)
+settings_shutdown_scope_covers_partial_open :: proc(t: ^testing.T) {
+	previous_headless, previous_access, previous_face := headless, access, surface.face
+	defer { headless, access, surface.face = previous_headless, previous_access, previous_face }
+	Probe :: struct {
+		opened, destroyed, nested_admitted: bool,
+	}
+	probe: Probe
+	fail_after_open :: proc(window: ^^platform.Window, data: rawptr) -> bool {
+		probe  := (^Probe)(data)
+		window^ = platform.open_window_offscreen("Ivoire partial shutdown test", {1, 1})
+		if window^ == nil do return false
+		probe.opened = true
+		check_scope :: proc(_: ^platform.Window, data: rawptr) {
+			probe := (^Probe)(data)
+			probe.destroyed = true
+			deadline       := time.monotonic_advance(time.monotonic_now(), SETTINGS_SHUTDOWN_TEST_BOUND)
+			probe.nested_admitted = platform.shutdown_begin(deadline)
+			if probe.nested_admitted { platform.shutdown_end() }
+		}
+		_ = platform.window_on_destroy(window^, check_scope, probe)
+		return false
+	}
+	testing.expect(t, !run({headless = true}, open_surface = fail_after_open, open_user = &probe))
+	testing.expect(t, probe.opened && probe.destroyed && !probe.nested_admitted, "partial window retirement runs inside the scope")
+	deadline := time.monotonic_advance(time.monotonic_now(), SETTINGS_SHUTDOWN_TEST_BOUND)
+	if testing.expect(t, platform.shutdown_begin(deadline), "the scope ends after partial teardown") { platform.shutdown_end() }
+}
+
+@(test)
+settings_shutdown_scope_keeps_closed_window_placement :: proc(t: ^testing.T) {
+	dir, err := os.make_directory_temp("", "ivoire-close-settings-*", context.temp_allocator)
+	if !testing.expect(t, err == .None) do return
+	defer _ = os.remove_all(dir)
+	path := fsx.path_join(dir, "import")
+	if !testing.expect(t, os.write_entire_file(path, transmute([]u8) "wbprefs 1\npiano.volume\t40\n") == .None) do return
+
+	deadline: time.Monotonic_Instant
+	defer if deadline != time.Monotonic_Instant(0) { platform.shutdown_end() }
+	window := platform.open_window_offscreen("Ivoire closed window test", {100, 100})
+	if !testing.expect(t, window != nil) do return
+	defer platform.destroy_window(window)
+	placement := platform.Placement {rect = {30, 40, 100, 100}}
+	platform.set_placement(window, placement)
+	window.closed = true
+
+	s := Settings {.window, prefs = config.prefs_make(), ready = true}
+	defer config.prefs_destroy(&s.prefs)
+	defer prefs_page.placement_keeper_destroy(&s.placement)
+	config.register(&s.prefs, []config.Def {{name = prefs_page.PLACEMENT_PREF, kind = .String}})
+	config.register(&s.prefs, PIANO_PREFS)
+	search_state: ui.State
+	ui.init(&s.state, nil, nil)
+	ui.init(&search_state, nil, nil)
+	drained := false
+	defer {
+		prefs_page.destroy(&s.page)
+		if drained {
+			ui.destroy_finish(&search_state)
+			ui.destroy_finish(&s.state)
+		} else {
+			ui.destroy(&search_state)
+			ui.destroy(&s.state)
+			_ = ui.chores_stop(bound = SETTINGS_SHUTDOWN_TEST_BOUND)
+		}
+	}
+
+	s.page = {prefs = &s.prefs, state = &s.state}
+	prefs_page.import_from(&s.page, path)
+	if !testing.expect(t, s.page.import_ticket != nil) do return
+	settings_begin_shutdown(&deadline, window, &s)
+	testing.expect(t, platform.is_closed(window) && s.closing)
+	testing.expect(t, s.page.import_ticket == nil, "leaving Settings cancels the queued import")
+	testing.expect_value(t, config.string_of(&s.prefs, prefs_page.PLACEMENT_PREF), platform.placement_text(placement))
+	restart := ""
+	drained  = settings_drain(&s, &search_state, deadline, &restart, false, false)
+	testing.expect(t, drained)
+	testing.expect_value(t, config.int_of(&s.prefs, VOLUME_PREF), i64(72))
+}

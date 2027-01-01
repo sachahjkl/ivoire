@@ -74,6 +74,8 @@ Use the stable channel for Ivoire. The signing tool checks the channel against t
 The manifest refers to the versioned DMG. Do not sign a rebuilt DMG or an extracted executable.
 On macOS, Trame replaces the complete app, including its resources and notices.
 Automatic checks never install it. Select **Restart** after installation to open the replaced app.
+If Ivoire cannot save the final settings or complete shutdown, it cancels the restart.
+After Ivoire closes, open it manually to use the installed update.
 
 ## Publish a release
 

@@ -1,0 +1,84 @@
+#module main
+
+#import "std:sync"
+#import "std:testing"
+#import "std:threads"
+time :: #import "std:temporal"
+#import "trame:config"
+#import "trame:prefs_page"
+#import "trame:tasks"
+#import "trame:update"
+#import "product"
+
+@(test)
+updates_poll_does_not_wait_for_updater_mutex :: proc(t: ^testing.T) {
+	prefs := config.prefs_make()
+	defer config.prefs_destroy(&prefs)
+	defaults := prefs_page.STANDARD_DEFAULTS
+	updates_defaults(&defaults)
+	prefs_page.standard_register(&prefs, {.Update}, defaults, context.temp_allocator)
+	updates_register(&prefs)
+	testing.expect(t, !config.bool_of(&prefs, prefs_page.UPDATE_AUTO_PREF))
+
+	// Allow a slow CI worker to start and release the mutex even if polling blocks.
+	WAIT_LIMIT :: 2 * time.Second
+	pool: tasks.Pool
+	tasks.start(&pool, {threads = 1, submission_capacity = 1})
+	defer testing.expect(t, tasks.stop(&pool, bound = WAIT_LIMIT), "stop the policy task pool")
+	if !testing.expect_value(t, tasks.counts(&pool).threads, 1) do return
+
+	// A Nix path initializes the channel table without starting a network worker.
+	channels := []update.Channel {{name = "test"}}
+	u        := update.updater_start({product = product.UPDATE, exe = "/nix/store/test/bin/ivoire", channel = product.UPDATE_CHANNEL, .channels})
+	before   := updates
+	updates   = {updater = u, prefs = &prefs}
+	defer {
+		updates_destroy()
+		updates = before
+	}
+	if !testing.expect_value(t, u.phase, update.Phase.Managed) do return
+	// No worker can observe this reset. The undeclared initial channel and Off both use index zero.
+	if !testing.expect(t, u.has_initial_channel && u.initial_channel == product.UPDATE_CHANNEL) do return
+	u.policy.store(0, .Relaxed)
+	u.phase = .Idle
+	update.updater_policy_tasks(u, &pool)
+
+	Barrier :: struct {
+		updater:       ^update.Updater,
+		locked:        sync.Sema,
+		polled:        sync.Sema,
+		poll_returned: bool,
+	}
+
+	for enabled in [true, false, true, false] {
+		update.set_channel(u, "test")
+		if !testing.expect_value(t, u.options.channel, "test") do return
+		barrier := Barrier {updater = u}
+		worker := threads.create_and_start_with_poly_data(&barrier, proc(b: ^Barrier) {
+				sync.mutex_lock(&b.updater.mutex)
+				defer sync.mutex_unlock(&b.updater.mutex)
+				sync.sema_post(&b.locked)
+				b.poll_returned = sync.sema_wait_with_timeout(&b.polled, WAIT_LIMIT)
+			})
+		if !testing.expect(t, worker != nil, "start the mutex holder") do return
+		locked  := sync.sema_wait_with_timeout(&barrier.locked, WAIT_LIMIT)
+		changed := false
+		if locked {
+			changed = config.set_from_string(&prefs, prefs_page.UPDATE_AUTO_PREF, enabled ?"true": "false", .User) == .None
+			_       = updates_poll()
+		}
+		sync.sema_post(&barrier.polled)
+		threads.join(worker)
+		threads.destroy(worker)
+		if !testing.expect(t, locked, "the worker did not acquire the updater mutex") do return
+		if !testing.expect(t, changed, "write UPDATE_AUTO_PREF") do return
+		if !testing.expectf(t, barrier.poll_returned, "updates_poll waited for the updater mutex with UPDATE_AUTO_PREF={}", enabled) do continue
+
+		// With no offer, this consumes the policy without installing anything.
+		testing.expect(t, !update.install_now(u))
+		mode := enabled ?update.Auto_Mode.Check: update.Auto_Mode.Off
+		testing.expect_value(t, u.auto, mode)
+		testing.expect_value(t, u.options.channel, product.UPDATE_CHANNEL)
+		if !testing.expect(t, tasks.wait_rest(&pool, WAIT_LIMIT), "drain the policy wake task") do return
+	}
+}

@@ -1,0 +1,126 @@
+#module main
+
+#import "std:os"
+#import "std:sync"
+time :: #import "std:temporal"
+#import "trame:config"
+#import "trame:platform"
+#import "trame:prefs_page"
+#import "trame:ui"
+
+SHUTDOWN_BOUND :: 10 * time.Second
+SHUTDOWN_RETRY_DELAY :: 25 * time.Millisecond
+SHUTDOWN_EXPIRED_EXIT :: 124
+
+Shutdown_Runner :: proc(work: proc(rawptr), data: rawptr, bound: time.Duration) -> bool
+Shutdown_Clock :: proc(data: rawptr) -> time.Monotonic_Instant
+
+settings_shutdown_now :: proc(_: rawptr) -> time.Monotonic_Instant { return time.monotonic_now() }
+
+settings_begin_shutdown :: proc(active_deadline: ^time.Monotonic_Instant, window: ^platform.Window, s: ^Settings = nil) {
+	if active_deadline^ != time.Monotonic_Instant(0) do return
+	deadline := time.monotonic_advance(time.monotonic_now(), SHUTDOWN_BOUND)
+	if !settings_admit_shutdown(deadline) {
+		_ = os.write_standard_error("Ivoire: cannot start the shutdown scope.\n")
+		os.exit(1)
+	}
+	active_deadline^ = deadline
+	if s != nil {
+		s.closing = true
+		if s.ready {
+			prefs_page.leave(&s.page)
+			prefs_page.placement_keep(&s.placement, &s.prefs, window)
+		}
+	}
+	if window != nil { platform.withdraw_window(window) }
+}
+
+settings_admit_shutdown :: proc(deadline: time.Monotonic_Instant,
+	begin: proc(deadline: time.Monotonic_Instant, user: rawptr) -> bool = proc(deadline: time.Monotonic_Instant, _: rawptr) -> bool {
+		return platform.shutdown_begin(deadline)
+	}, user: rawptr = nil) -> bool {
+	for time.monotonic_now() < deadline {
+		if begin(deadline, user) do return true
+		// Native callbacks are not bounded until the scope is armed.
+		settings_wait_before_shutdown_retry(deadline, time.monotonic_now())
+	}
+
+	return false
+}
+
+settings_drain :: proc(s: ^Settings, search_state: ^ui.State, deadline: time.Monotonic_Instant, restart: ^string,
+	piano_started, save_settings: bool, stop_chores: proc(time.Duration) -> bool = ui.chores_stop) -> bool {
+	Shutdown_Work :: struct {
+		settings:     ^Settings,
+		search_state: ^ui.State,
+		deadline:     time.Monotonic_Instant,
+		restart:      ^string,
+		stop_chores:  proc(time.Duration) -> bool,
+		piano_started, save_settings, chores_stopped: bool,
+	}
+	drain :: proc(data: rawptr) {
+		job := (^Shutdown_Work)(data)
+		s   := job.settings
+		// A loss callback from either state can release work that still borrows fonts.
+		_ = ui.post_discard_closed(&s.state)
+		_ = ui.post_discard_closed(job.search_state)
+		if job.piano_started { close_piano() }
+		if !s.ready {
+			settings_read_discard(s)
+		} else if job.save_settings {
+			updates_destroy()
+			_ = settings_save_on_close(&s.writer, &s.prefs, job.restart)
+		}
+		ui.destroy_wait(&s.state)
+		ui.destroy_wait(job.search_state)
+		if left := time.monotonic_diff(time.monotonic_now(), job.deadline); left > 0 {
+			job.chores_stopped = job.stop_chores(left)
+		}
+	}
+	job := Shutdown_Work {settings = s, .search_state, .deadline, .restart, .stop_chores, .piano_started, .save_settings}
+	ui.post_close(&s.state)
+	ui.post_close(search_state)
+	ui.destroy_begin(&s.state)
+	ui.destroy_begin(search_state)
+	if !settings_wait_for_shutdown(drain, &job, deadline) {
+		_ = os.write_standard_error("Ivoire: shutdown did not finish within 10 seconds.\n")
+	} else if !job.chores_stopped {
+		_ = os.write_standard_error("Ivoire: background tasks did not stop.\n")
+	} else {
+		return true
+	}
+	updates_cancel_restart(restart)
+	return false
+}
+
+settings_read_discard :: proc(s: ^Settings) {
+	// A worker can still own the profile after its reply queue has closed.
+	for s.read_pending.load(.Acquire) != 0 { sync.futex_wait(&s.read_pending, 1) }
+
+	updates_discard(&s.pending_updater)
+	_ = config.user_writer_stop(&s.writer, &s.prefs)
+	settings_release_profile(s)
+}
+
+settings_save_on_close :: proc(writer: ^config.User_Writer, prefs: ^config.Prefs, restart: ^string) -> bool {
+	if config.user_writer_stop(writer, prefs) do return true
+	_ = os.write_standard_error("Ivoire: cannot save the final preferences.\n")
+	updates_cancel_restart(restart)
+	return false
+}
+
+settings_wait_for_shutdown :: proc(work: proc(rawptr), data: rawptr, deadline: time.Monotonic_Instant,
+	run: Shutdown_Runner = platform.run_shutdown, clock: Shutdown_Clock = settings_shutdown_now) -> bool {
+	for {
+		left := time.monotonic_diff(clock(data), deadline)
+		if left <= 0 do return false
+		if run(work, data, left) do return time.monotonic_diff(clock(data), deadline) > 0
+		// The runner did not take ownership. Keep the resources for the next attempt.
+		settings_wait_before_shutdown_retry(deadline, clock(data))
+	}
+}
+
+settings_wait_before_shutdown_retry :: proc(deadline, now: time.Monotonic_Instant) {
+	left := time.monotonic_diff(now, deadline)
+	if left > 0 { platform.precise_sleep(min(left, SHUTDOWN_RETRY_DELAY)) }
+}

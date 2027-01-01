@@ -40,11 +40,10 @@ search_init :: proc() {
 	ui.set_file_dialogs(&search.state, .System)
 }
 
-search_destroy :: proc() {
+search_destroy_finish :: proc() {
 	ui.line_edit_destroy(&saved_query)
-	ui.task_cancel(&search.paste_task)
 	ui.line_edit_destroy(&search.field)
-	ui.destroy(&search.state)
+	ui.destroy_finish(&search.state)
 	ui.theme_destroy(&search.theme)
 }
 

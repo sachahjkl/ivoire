@@ -1,11 +1,126 @@
 #module main
 
+#import "std:os"
+#import "std:strings"
+#import "std:sync"
+time :: #import "std:temporal"
 #import "std:testing"
 #import "trame:config"
+#import "trame:font"
+#import "trame:fsx"
+#import "trame:ui"
+
+SETTINGS_SHUTDOWN_TEST_BOUND :: 2 * time.Second
 
 @(test)
 settings_shutdown_discards_a_late_read :: proc(t: ^testing.T) {
 	s := Settings {closing = true, prefs = config.prefs_make()}
+	search_state: ui.State
+	ui.init(&s.state, nil, nil)
+	ui.init(&search_state, nil, nil)
+	s.read_pending.store(1, .Relaxed)
 	settings_loaded(&s, 0)
-	testing.expect(t, !s.ready && s.prefs.allocator.procedure == nil)
+	testing.expect(t, !s.ready && s.prefs.allocator.procedure != nil, "the interface leaves the profile to the worker")
+	settings_startup_test_close(&s, &search_state)
+	testing.expect(t, s.prefs.allocator.procedure == nil)
+}
+
+@(test)
+settings_shutdown_discards_both_queues_before_waiting_for_fonts :: proc(t: ^testing.T) {
+	dir, err := os.make_directory_temp("", "ivoire-ui-shutdown-*", context.temp_allocator)
+	if !testing.expect(t, err == .None) do return
+	defer _ = os.remove_all(dir)
+	path := fsx.path_join(dir, "file-dialogs")
+	fonts: font.State
+	font.init(&fonts)
+	defer font.destroy(&fonts)
+	face, loaded := font.load_embedded(&fonts, font.FALLBACK_UI_DATA)
+	if !testing.expect(t, loaded) do return
+
+	Reply :: struct {
+		other:     ^ui.State,
+		discarded: sync.Sema,
+		thread_id: int,
+		other_closed, delivered: bool,
+	}
+	Probe :: struct {
+		started:  sync.Sema,
+		replies:  [2]Reply,
+		face:     font.Font_Id,
+		released: bool,
+	}
+	probe := Probe {.face}
+	s: Settings
+	search_state: ui.State
+	ui.init(&s.state, &fonts, nil)
+	ui.init(&search_state, &fonts, nil)
+	drained := false
+	defer {
+		if drained {
+			ui.destroy_finish(&search_state)
+			ui.destroy_finish(&s.state)
+		} else {
+			ui.post_close(&s.state)
+			ui.destroy(&search_state)
+			ui.destroy(&s.state)
+		}
+	}
+
+	ui.file_dialog_memory(&s.state, path)
+	picker: ui.File_Picker
+	ui.file_picker_init(&picker, &s.state, .Open, {start_dir = dir, remember_id = "shutdown-test"})
+	ui.file_picker_destroy(&picker)
+
+	states := [2]^ui.State {&s.state, &search_state}
+
+	for state, i in states {
+		reply      := &probe.replies[i]
+		reply.other = states[1 - i]
+		link       := ui.task_link(state)
+		if !testing.expect(t, link != nil) do return
+		defer ui.task_link_release(link)
+		ticket := ui.task_reply_reserve(link)
+		if !testing.expect(t, ticket != nil) do return
+		deliver :: proc(data: rawptr, _: u64) { (^Reply)(data).delivered = true }
+
+		discard :: proc(data: rawptr) {
+			reply := (^Reply)(data)
+			reply.thread_id    = os.current_thread_id()
+			reply.other_closed = !ui.post(reply.other, proc(_: rawptr, _: u64) {})
+			sync.sema_post(&reply.discarded)
+		}
+		if !testing.expect(t, ui.task_reply_post(ticket, deliver, reply, discard)) do return
+	}
+
+	family: ui.Family_Face
+	defer ui.family_face_destroy(&family)
+	ui.family_face_set(&s.state, &family, "Shutdown test", {user = &probe,
+			face = proc(data: rawptr, _: string) -> font.Font_Id {
+				probe := (^Probe)(data)
+				sync.sema_post(&probe.started)
+
+				// A real font job cannot release its borrow until both lost replies run.
+				for &reply in probe.replies {
+					if !sync.sema_wait_with_timeout(&reply.discarded, SETTINGS_SHUTDOWN_TEST_BOUND) do return 0
+				}
+
+				probe.released = true
+				return probe.face
+			},
+		})
+	if !testing.expect(t, sync.sema_wait_with_timeout(&probe.started, SETTINGS_SHUTDOWN_TEST_BOUND), "the font job started") do return
+	deadline := time.monotonic_advance(time.monotonic_now(), SHUTDOWN_BOUND)
+	restart  := ""
+	drained   = settings_drain(&s, &search_state, deadline, &restart, false, false)
+	if !testing.expect(t, drained) do return
+	testing.expect(t, probe.released, "both discarded replies released the font job")
+	testing.expect(t, family.loading, "the font response was never delivered")
+
+	for reply in probe.replies {
+		testing.expect(t, reply.other_closed && !reply.delivered)
+		testing.expect(t, reply.thread_id != 0 && reply.thread_id != os.current_thread_id())
+	}
+
+	saved, found := fsx.read_all(path, context.temp_allocator)
+	testing.expect(t, found && strings.contains(string(saved), "\nshutdown-test\t"), "the dialog memory was written")
 }

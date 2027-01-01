@@ -7,12 +7,15 @@ toolbox :: #import "trame:toolbox"
 #import "trame:setup"
 
 SHUTDOWN_TEST :: "build/ivoire-shutdown-test"
+// Each group starts AppKit and exercises bounded waits. Stop a stalled group before packaging.
+SHUTDOWN_TEST_LIMIT :: 30 * time.Second
 
 run_darwin :: proc(trame: string, args: []string) -> bool {
 	if args[0] == "installed-document" && len(args) == 3 do return test_installed_restart(args[1], args[2])
 	if args[0] == "test-shutdown" && len(args) == 1 {
 		if !build_app(trame, release = false, shutdown = true) do return false
-		return execute({"env", "FORMULA_TEST_FILTER=settings_shutdown_preserves_final_write_after_retry", SHUTDOWN_TEST}, 30 * time.Second)
+		if !execute({ "env", "FORMULA_TEST_FILTER=settings_startup_", SHUTDOWN_TEST }, SHUTDOWN_TEST_LIMIT) do return false
+		return execute({"env", "FORMULA_TEST_FILTER=settings_shutdown_", SHUTDOWN_TEST}, SHUTDOWN_TEST_LIMIT)
 	}
 	if args[0] == "prepare-resources" && len(args) == 1 {
 		bank := audio_bank() or_return
