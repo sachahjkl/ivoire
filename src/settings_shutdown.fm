@@ -27,6 +27,7 @@ settings_begin_shutdown :: proc(active_deadline: ^time.Monotonic_Instant, window
 	active_deadline^ = deadline
 	if s != nil {
 		s.closing = true
+		store_stop(s)
 		if s.ready {
 			prefs_page.leave(&s.page)
 			prefs_page.placement_keep(&s.placement, &s.prefs, window)

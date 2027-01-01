@@ -1,0 +1,47 @@
+#module ivoiretool
+
+#import "std:slice"
+#import "std:testing"
+
+@(test)
+store_rejects_bad_identity :: proc(t: ^testing.T) {
+	for value in ([]string { "", "0", "01", "-1", "1.5", " 1", "18446744073709551616" }) {
+		testing.expect(t, !apple_app_id(value))
+	}
+
+	for value in ([]string { "", "missing-publisher", "_", "bad name_!!!!!!!!!!!!!", "abc_000000000000!" }) {
+		testing.expect(t, !package_family(value))
+	}
+
+	for value in ([]string { "", " ", "a/b", "a=b", "a\nb" }) {
+		testing.expect(t, !store_identifier(value, ".-_"))
+	}
+}
+
+@(test)
+store_link_plans :: proc(t: ^testing.T) {
+	// Linux bootstraps the tool without a Trame collection. Keep these inputs in Trame's linker argument order.
+	mac := []string {"clang", "-arch", "arm64", "ivoire.o", "-mmacosx-version-min=13.0",
+		"-framework", "Metal", "-framework", "CoreMIDI", "-o", STORE_DIR + "/ivoire"}
+	swift := store_swift_link("trame", "arm64", "13.0", mac)
+
+	for arg in ([]string { "swiftc", "arm64-apple-macos13.0", "trame/src/store_access/reader_darwin.swift",
+			"StoreKit", "ivoire.o", "Metal", "CoreMIDI", STORE_DIR + "/ivoire"}) {
+		testing.expect(t, slice.contains(swift, arg))
+	}
+
+	testing.expect(t, !slice.contains(swift, "-arch"))
+	testing.expect(t, !slice.contains(swift, "-mmacosx-version-min=13.0"))
+	testing.expect(t, !slice.contains(mac, "StoreKit"))
+
+	win := []string {"lld-link", "ivoire.obj", "/SUBSYSTEM:WINDOWS", "/FORCE:MULTIPLE",
+		"libcmt.lib", "user32.lib", "ole32.lib"}
+	msvc := store_msvc_link(win)
+
+	for arg in ([]string { "link.exe", "ivoire.obj", "/SUBSYSTEM:WINDOWS", "/ENTRY:mainCRTStartup",
+			"windowsapp.lib", "runtimeobject.lib", "user32.lib", "ole32.lib", "libcmt.lib", "libcpmt.lib", STORE_READER}) {
+		testing.expect(t, slice.contains(msvc, arg))
+	}
+
+	testing.expect(t, !slice.contains(msvc, "/FORCE:MULTIPLE"))
+}

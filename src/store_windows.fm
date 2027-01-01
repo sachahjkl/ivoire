@@ -1,0 +1,13 @@
+#+build windows
+#module main
+
+#import "trame:platform"
+#import "trame:store_access"
+
+store_config :: proc(window: ^platform.Window) -> store_access.Config {
+	return {
+		package_family = #config(IVOIRE_STORE_PACKAGE_FAMILY, ""),
+		product_id     = #config(IVOIRE_STORE_PRODUCT_ID, ""),
+		window         = platform.native_surface_handles(window).hwnd,
+	}
+}

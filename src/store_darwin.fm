@@ -1,0 +1,13 @@
+#+build darwin
+#module main
+
+#import "trame:platform"
+#import "trame:store_access"
+
+store_config :: proc(_: ^platform.Window) -> store_access.Config {
+	return {
+		bundle_id  = "software.froment.ivoire",
+		app_id     = u64(#config(IVOIRE_STORE_APP_ID, 0)),
+		product_id = #config(IVOIRE_STORE_PRODUCT_ID, ""),
+	}
+}

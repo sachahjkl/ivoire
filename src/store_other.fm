@@ -1,0 +1,7 @@
+#+build !darwin !windows
+#module main
+
+#import "trame:platform"
+#import "trame:store_access"
+
+store_config :: proc(_: ^platform.Window) -> store_access.Config { return {} }

@@ -32,18 +32,23 @@ run_darwin :: proc(trame: string, args: []string) -> bool {
 	return false
 }
 
-build_app :: proc(trame: string, release: bool, shutdown: bool = false) -> bool {
+build_app :: proc(trame: string, release: bool, shutdown: bool = false, store: []string = nil) -> bool {
 	project := toolbox.Project {
 		name = "ivoire", src = "src", program = PROGRAM, toolkit = trame,
 		defines = {development_define(!release)},
 	}
+	if len(store) != 0 {
+		project.program = STORE_DIR + "/ivoire"
+		project.defines = store
+	}
 	if !toolbox.build_native(project, release) do return false
 
-	decoder :: "build/ivoire.bank.o"
-	output :: "build/ivoire.output.o"
-	toolbar :: "build/ivoire.toolbar.o"
-	toolbar_test :: "build/toolbar-test"
-	test :: "build/audio-queue-test"
+	directory := len(store) != 0 ?STORE_DIR: "build"
+	decoder := fmt.temp("{}/ivoire.bank.o", directory)
+	output := fmt.temp("{}/ivoire.output.o", directory)
+	toolbar := fmt.temp("{}/ivoire.toolbar.o", directory)
+	toolbar_test := fmt.temp("{}/toolbar-test", directory)
+	test := fmt.temp("{}/audio-queue-test", directory)
 	defer _ = os.remove(toolbar)
 	defer _ = os.remove(toolbar_test)
 	defer _ = os.remove(decoder)
@@ -60,14 +65,21 @@ build_app :: proc(trame: string, release: bool, shutdown: bool = false) -> bool 
 	if !execute({ "clang", "-arch", toolbox.DARWIN_ARM64_ARCH, "-mmacosx-version-min=" + toolbox.DARWIN_MINIMUM_VERSION,
 			"-std=c11", release ?"-O2": "-O0", "-c", DECODER_SOURCE, "-o", decoder}) do return false
 
-	return toolbox.formula_build_exe({
-			pkg = project.src, out = shutdown ?SHUTDOWN_TEST: PROGRAM, target = "darwin", .release, test = shutdown,
+	options := toolbox.Formula_Build_Options {
+			pkg = project.src, out = shutdown ?SHUTDOWN_TEST: project.program, target = "darwin", .release, test = shutdown,
 			collections = toolbox.project_collections(project),
 			defines     = toolbox.project_defines(project, .Darwin, linked = true),
 			link_native = true, extra_libs = {decoder, output, toolbar},
 			extra_link_flags = {"-framework", "AudioToolbox", "-framework", "CoreAudio", "-framework", "CoreMIDI",
 				"-framework", "IOKit", "-lobjc"},
-		}, {echo = true})
+		}
+	if len(store) == 0 do return toolbox.formula_build_exe(options, {echo = true})
+	plan := toolbox.formula_build_plan(options)
+	defer _ = os.remove(plan.obj_path)
+	if !execute(plan.compile_cmd) do return false
+
+	link := store_swift_link(trame, toolbox.DARWIN_ARM64_ARCH, toolbox.DARWIN_MINIMUM_VERSION, plan.link_cmd)
+	return len(link) != 0 && execute(link)
 }
 
 test_installed_restart :: proc(bundle, root: string) -> bool {

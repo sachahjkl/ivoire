@@ -1,0 +1,71 @@
+#module main
+
+#import "std:testing"
+#import "trame:store_session"
+#import "trame:ui"
+#import "product"
+
+@(test)
+store_channel :: proc(t: ^testing.T) {
+	_, key  := parse_options({"personal.ivoirelicence"})
+	_, song := parse_options({"music.html"})
+	testing.expect(t, key == !product.STORE && song)
+	#if product.STORE {
+		testing.expect(t, !product.DEVELOPMENT)
+		testing.expect(t, updates_prepare(nil, nil) == nil)
+	}
+}
+
+#if #config(TRAME_STORE_SESSION_TEST, false) {
+	@(test)
+	store_callbacks :: proc(t: ^testing.T) {
+		s: Settings
+		ui.init(&s.state, nil, nil)
+		defer ui.destroy(&s.state)
+		d: store_session.Double
+		s.store_started = store_session.start_test(&s.store, &s.state, {}, &d)
+		if !testing.expect(t, s.store_started) do return
+		defer {
+			store_stop(&s)
+			_ = store_session.complete(&d, .Unavailable)
+			store_session.stopped(&d)
+		}
+		testing.expect(t, store_state(&s) == .Loading && !store_trial_allowed(&s))
+		testing.expect(t, d.reads == 1 && d.purchases == 0 && d.restores == 0)
+		testing.expect(t, store_session.complete(&d, .Unverified))
+		ui.drain_posts(&s.state)
+		testing.expect(t, store_state(&s) == .Invalid && !store_trial_allowed(&s))
+		store_refresh(&s)
+		testing.expect(t, store_session.complete(&d, .Not_Entitled))
+		ui.drain_posts(&s.state)
+		testing.expect(t, store_trial_allowed(&s))
+		testing.expect(t, store_session.purchase(&s.store))
+		testing.expect(t, store_session.complete(&d, .Pending))
+		ui.drain_posts(&s.state)
+		testing.expect(t, store_trial_allowed(&s) && s.store.result == .Pending)
+		store_session.change(&d)
+		ui.drain_posts(&s.state)
+		testing.expect(t, store_session.complete(&d, .Entitled))
+		ui.drain_posts(&s.state)
+		testing.expect(t, store_state(&s) == .Licensed && !store_trial_allowed(&s))
+		testing.expect(t, store_session.restore(&s.store))
+		testing.expect(t, store_session.complete(&d, .Cancelled))
+		ui.drain_posts(&s.state)
+		testing.expect(t, store_state(&s) == .Licensed)
+		store_refresh(&s)
+		store_refresh(&s)
+		testing.expect(t, store_session.complete(&d, .Not_Entitled))
+		ui.drain_posts(&s.state)
+		testing.expect(t, store_trial_allowed(&s) && s.store.busy)
+		testing.expect(t, d.reads == 5 && d.purchases == 1 && d.restores == 1)
+		s.closing = true
+		store_stop(&s)
+		store_stop(&s)
+		testing.expect(t, d.stop_requested)
+		store_session.change(&d)
+		testing.expect(t, store_session.complete(&d, .Entitled))
+		store_session.stopped(&d)
+		ui.drain_posts(&s.state)
+		testing.expect(t, !s.store.ready && !store_trial_allowed(&s) && store_state(&s) == .Invalid)
+	}
+}

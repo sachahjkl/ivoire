@@ -1,0 +1,63 @@
+#module main
+
+#import "trame:i18n"
+#import "trame:store_session"
+#import "trame:ui"
+#import "support"
+
+store_refresh :: proc(s: ^Settings) {
+	if !s.closing && s.store_started { _ = store_session.refresh(&s.store) }
+}
+
+store_stop :: proc(s: ^Settings) {
+	if !s.store_started do return
+	s.store_started = false
+	store_session.stop(&s.store)
+}
+
+// Only an authoritative negative read can start a trial. A pending purchase leaves the snapshot intact.
+store_trial_allowed :: proc(s: ^Settings) -> bool {
+	return s.store_started && !s.closing && s.store.ready && s.store.status == .Not_Entitled
+}
+
+store_state :: proc(s: ^Settings) -> support.State {
+	if !s.store_started || s.closing do return .Invalid
+	if !s.store.ready do return .Loading
+	if s.store.status == .Entitled do return .Licensed
+	if !store_trial_allowed(s) do return .Invalid
+	support.start()
+	return support.state()
+}
+
+store_message :: proc(s: ^Settings) -> string {
+	if !s.store_started do return i18n.tr("Could not connect to the store. Reopen Ivoire to try again.")
+	if !s.store.ready do return i18n.tr("Checking your license…")
+	if s.store.status == .Entitled do return i18n.tr("License activated")
+	if s.store.status == .Wrong_App do return i18n.tr("Install Ivoire from the store to verify your purchase.")
+	if s.store.status != .Not_Entitled do return i18n.tr("The store could not verify your purchase.")
+	return licence_status()
+}
+
+store_controls :: proc(s: ^Settings) {
+	ui.next({width = ui.fill(), text_pad = 0})
+	ui.paragraph(store_message(s))
+	if !s.store_started || !s.store.ready || s.store.status == .Entitled || s.store.status == .Wrong_App do return
+	if s.store.result == .Pending {
+		ui.paragraph(i18n.tr("Your purchase is pending approval."))
+	} else if s.store.result == .Cancelled {
+		ui.paragraph(i18n.tr("Request cancelled."))
+	}
+	ui.space(ui.ITEM_GAP)
+	if ui.row(.Center, id = "###store_actions") {
+		if s.store.status == .Not_Entitled {
+			if ui.button("store_buy", i18n.tr("Buy Ivoire"), o = { intent = .Primary, disabled = s.store.busy || s.store.result == .Pending }).clicked {
+				_ = store_session.purchase(&s.store)
+			}
+		} else if ui.button("store_retry", i18n.tr("Try again"), o = { disabled = s.store.busy }).clicked {
+			store_refresh(s)
+		}
+		if ui.button("store_restore", i18n.tr("Restore purchases"), o = { disabled = s.store.busy }).clicked {
+			_ = store_session.restore(&s.store)
+		}
+	}
+}

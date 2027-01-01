@@ -3,7 +3,8 @@
 #import "trame:licence"
 #import "trame:update"
 
-DEVELOPMENT :: #config(IVOIRE_DEVELOPMENT, false)
+STORE :: #config(TRAME_STORE_ACCESS, false)
+DEVELOPMENT :: !STORE && #config(IVOIRE_DEVELOPMENT, false)
 VERSION :: "0.4.1"
 LAST_LEGACY_MAC_RELEASE :: "0.3.3"
 UPDATE_CHANNEL :: "stable"

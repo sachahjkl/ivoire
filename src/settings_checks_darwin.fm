@@ -10,6 +10,7 @@ fmt :: #import "std:format"
 #import "trame:prefs_page"
 #import "trame:render"
 #import "trame:ui"
+#import "product"
 
 // Allow two 8-bit levels for the GPU clear and readback conversion.
 BACKGROUND_TOLERANCE :: 2
@@ -58,7 +59,7 @@ test_licence_contrast :: proc() -> bool {
 
 		labels := [2]struct { name, text: string } {
 			{"settings_heading", i18n.tr("Licence")},
-			{"", i18n.tr("Ivoire checks your key offline.")},
+			{"", product.STORE ?store_message(s): i18n.tr("Ivoire checks your key offline.")},
 		}
 
 		for label in labels {

@@ -1,0 +1,108 @@
+#module ivoiretool
+
+#import "base:target"
+fmt :: #import "std:format"
+#import "std:collections"
+#import "std:os"
+#import "std:strings"
+
+STORE_DIR :: "build/store"
+STORE_READER :: STORE_DIR + "/reader.obj"
+
+// Swift supplies the runtime. Replace Clang's architecture and deployment flags with one Swift target.
+store_swift_link :: proc(trame, arch, version: string, command: []string) -> []string {
+	if len(command) < 4 || command[0] != "clang" || command[1] != "-arch" || command[2] != arch do return nil
+	link := collections.array_make(string, len(command) + 10, context.temp_allocator)
+	if collections.append_slice(&link, []string {
+			"xcrun", "swiftc", "-target", fmt.temp("{}-apple-macos{}", arch, version),
+			"-O", "-parse-as-library", fmt.temp("{}/src/store_access/reader_darwin.swift", trame),
+			"-framework", "StoreKit",
+		}) != nil do return nil
+
+	for arg in command[3:] {
+		if strings.has_prefix(arg, "-mmacosx-version-min=") do continue
+		if collections.append(&link, arg) != nil do return nil
+	}
+
+	return collections.to_slice(&link)
+}
+
+store_msvc_link :: proc(command: []string) -> []string {
+	link := collections.array_make(string, len(command) + 5, context.temp_allocator)
+	if collections.append_slice(&link, []string {
+			"link.exe", "/ENTRY:mainCRTStartup", STORE_READER, "windowsapp.lib", "runtimeobject.lib", "libcpmt.lib",
+		}) != nil do return nil
+
+	for arg in command[1:] {
+		// Let the CRT resolve Formula's weak startup alias. Reject other duplicate symbols.
+		if arg == "/FORCE:MULTIPLE" do continue
+		if collections.append(&link, arg) != nil do return nil
+	}
+
+	return collections.to_slice(&link)
+}
+
+store_identifier :: proc(value, punctuation: string) -> bool {
+	if value == "" do return false
+
+	for c in value {
+		if c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' do continue
+		if !strings.contains_rune(punctuation, c) do return false
+	}
+
+	return true
+}
+
+apple_app_id :: proc(value: string) -> bool {
+	if value == "" || value[0] == '0' || len(value) > 20 do return false
+
+	for c in value {
+		if c < '0' || c > '9' do return false
+	}
+
+	return len(value) < 20 || value <= "18446744073709551615"
+}
+
+package_family :: proc(value: string) -> bool {
+	// A package name has 3 to 50 characters. The publisher ID uses Windows base32.
+	end := len(value) - 14
+	if end < 3 || end > 50 || value[end] != '_' do return false
+	if !store_identifier(value[:end], ".-") do return false
+
+	for c in value[end + 1:] {
+		if !strings.contains_rune("0123456789abcdefghjkmnpqrstvwxyz", c) do return false
+	}
+
+	return true
+}
+
+store_defines :: proc() -> (defines: [4]string, ok: bool) {
+	product   := os.get_env("IVOIRE_STORE_PRODUCT_ID", context.temp_allocator)
+	defines[0] = development_define(false)
+	defines[1] = "TRAME_STORE_ACCESS=true"
+	defines[2] = fmt.temp("IVOIRE_STORE_PRODUCT_ID={}", product)
+	#if target.OS == .Darwin {
+		app := os.get_env("IVOIRE_STORE_APP_ID", context.temp_allocator)
+		if !apple_app_id(app) {
+			_ = os.write_standard_error("IVOIRE_STORE_APP_ID doit contenir l’identifiant Apple numérique de l’application.\n")
+			return {}, false
+		}
+		if len(product) > 100 || !store_identifier(product, ".-_") {
+			_ = os.write_standard_error("IVOIRE_STORE_PRODUCT_ID doit contenir l’identifiant du produit App Store Connect.\n")
+			return {}, false
+		}
+		defines[3] = fmt.temp("IVOIRE_STORE_APP_ID={}", app)
+	} else {
+		family := os.get_env("IVOIRE_STORE_PACKAGE_FAMILY", context.temp_allocator)
+		if !package_family(family) {
+			_ = os.write_standard_error("IVOIRE_STORE_PACKAGE_FAMILY doit contenir le nom de famille complet du package Microsoft Store.\n")
+			return {}, false
+		}
+		if len(product) != 12 || !store_identifier(product, "") {
+			_ = os.write_standard_error("IVOIRE_STORE_PRODUCT_ID doit contenir les 12 caractères alphanumériques de l’identifiant du module complémentaire.\n")
+			return {}, false
+		}
+		defines[3] = fmt.temp("IVOIRE_STORE_PACKAGE_FAMILY={}", family)
+	}
+	return defines, true
+}

@@ -11,6 +11,7 @@
 #import "product"
 
 licence_controls :: proc(s: ^Settings, em: f32) {
+	#if product.STORE { store_controls(s); return }
 	l := &s.licence
 	if !l.read {
 		ui.label(i18n.tr("Reading the licence…"))
@@ -188,7 +189,7 @@ mac_licence :: proc(s: ^Settings, em: f32) {
 				ui.label("Ivoire###licence_name")
 				ui.space(ui.ITEM_GAP)
 				if ui.card("", id = "###licence_form") {
-					if !s.licence.status.registered && access != .Loading {
+					if !product.STORE && !s.licence.status.registered && access != .Loading {
 						ui.next({width = ui.fill(), text_pad = 0})
 						ui.paragraph(licence_status())
 						ui.space(ui.ITEM_GAP)
@@ -236,7 +237,7 @@ licence_desk :: proc(s: ^Settings) {
 							ui.custom("###licence_ornament", licence_ornament, nil)
 							ui.space(0.7)
 						}
-						if !s.licence.status.registered && access != .Loading {
+						if !product.STORE && !s.licence.status.registered && access != .Loading {
 							ui.next({width = ui.fill(), text_pad = 0})
 							ui.paragraph(licence_status())
 							ui.space(ui.ITEM_GAP)

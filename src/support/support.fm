@@ -1,6 +1,7 @@
 #module support
 
 #import "base:intrinsics"
+#import "base:target"
 fmt :: #import "std:format"
 #import "std:os"
 time :: #import "std:temporal"
@@ -32,7 +33,11 @@ status: u32
 @(private = "file")
 clock: trial.Clock
 
-@(private) TRIAL_CONFIG :: trial.Config {program = PROGRAM, days = 7, legacy_days = 30}
+// Store trials never inherit the direct edition's older grants.
+@(private) STORE_PROGRAM :: "ivoire-app-store" #if target.OS == .Darwin else "ivoire-microsoft-store"
+@(private) TRIAL_CONFIG :: trial.Config {
+	program = product.STORE ?STORE_PROGRAM: PROGRAM, days = 7, legacy_days = product.STORE ?0: 30,
+}
 
 // The settings page owns the licence. Start the trial only for an unregistered copy.
 start :: proc() {

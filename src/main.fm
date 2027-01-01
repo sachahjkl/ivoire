@@ -165,7 +165,15 @@ window_loop :: proc(window: ^platform.Window, shutdown_deadline: ^time.Monotonic
 			platform.wait_event(window, 4)
 			continue
 		}
-		if updates_poll() { next_frame = 0 }
+		#if product.STORE {
+			if window.active && settings.store_started {
+				for event in events {
+					if event.kind == .Activate { store_refresh(&settings); break }
+				}
+			}
+		} else {
+			if updates_poll() { next_frame = 0 }
+		}
 		poll_songbook(window)
 		pixels := window.size
 		if pixels.x <= 0 || pixels.y <= 0 { pixels = WINDOW_SIZE }
@@ -445,7 +453,7 @@ parse_options :: proc(args: []string) -> (Options, bool) {
 	suffix := path[dot:]
 	return {}, strings.ascii_equal_fold(suffix, ".html") ||
 	strings.ascii_equal_fold(suffix, ".htm") ||
-	strings.ascii_equal_fold(suffix, ".ivoirelicence")
+	(!product.STORE && strings.ascii_equal_fold(suffix, ".ivoirelicence"))
 }
 
 run_open_surface :: proc(window: ^^platform.Window, _: rawptr) -> bool {
@@ -567,7 +575,7 @@ run :: proc(options: Options, open_surface: proc(window: ^^platform.Window, user
 
 main :: proc() {
 	#if build_target.OS == .Darwin {
-		if handle_restart_proof(os.args[1:]) do return
+		if !product.STORE && handle_restart_proof(os.args[1:]) do return
 	}
 	if len(os.args) == 2 && os.args[1] == "--version" {
 		_ = os.write_standard_output("ivoire " + product.VERSION + "\n")
@@ -575,9 +583,13 @@ main :: proc() {
 	}
 	options, valid := parse_options(os.args[1:])
 	if !valid {
-		_ = os.write_standard_error("Usage: ivoire [file.html | file.ivoirelicence] or ivoire --version | --headless | --test | --screenshot image.png\n")
+		#if product.STORE {
+			_ = os.write_standard_error("Usage: ivoire [file.html] or ivoire --version | --headless | --test | --screenshot image.png\n")
+		} else {
+			_ = os.write_standard_error("Usage: ivoire [file.html | file.ivoirelicence] or ivoire --version | --headless | --test | --screenshot image.png\n")
+		}
 		os.exit(2)
 	}
 	if !run(options) { os.exit(1) }
-	if !options.headless { updates_restart() }
+	if !product.STORE && !options.headless { updates_restart() }
 }

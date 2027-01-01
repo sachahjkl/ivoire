@@ -535,3 +535,27 @@ fr Utilise les touches Q et Z à la place de A et W.
 
 en The preferences cannot be written
 fr Impossible d’enregistrer les réglages.
+
+en Could not connect to the store. Reopen Ivoire to try again.
+fr Connexion à la boutique impossible. Rouvre Ivoire pour réessayer.
+
+en Install Ivoire from the store to verify your purchase.
+fr Installe Ivoire depuis la boutique pour vérifier ton achat.
+
+en The store could not verify your purchase.
+fr La boutique n’a pas pu vérifier ton achat.
+
+en Your purchase is pending approval.
+fr Ton achat est en attente d’approbation.
+
+en Request cancelled.
+fr Demande annulée.
+
+en Buy Ivoire
+fr Acheter Ivoire
+
+en Try again
+fr Réessayer
+
+en Restore purchases
+fr Restaurer les achats

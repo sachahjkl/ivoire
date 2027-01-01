@@ -30,24 +30,31 @@ run_windows :: proc(trame: string, args: []string) -> bool {
 	return true
 }
 
-prepare_windows :: proc(trame: string) -> bool {
+build_store_windows :: proc(trame: string, store: []string) -> bool {
+	bank := audio_bank() or_return
+	if !prepare_windows(trame, STORE_DIR) do return false
+	if !build_windows(trame, STORE_DIR + "/ivoire.exe", release = true, store = store) do return false
+	return stage_windows_bank(bank, STORE_DIR)
+}
+
+prepare_windows :: proc(trame: string, directory: string = "build") -> bool {
 	project_root, err := os.working_directory(context.temp_allocator)
 	if err != .None {
 		_ = os.write_standard_error(fmt.temp("Dossier Ivoire inaccessible : {}.\n", err))
 		return false
 	}
 	root, _ := strings.replace_all(project_root, "\\", "/", context.temp_allocator)
-	program := fmt.temp("{}/build/trame.exe", root)
+	program := fmt.temp("{}/{}/trame.exe", root, directory)
 	options := toolbox.Formula_Build_Options {
 		pkg         = "tools/trame",
 		out         = program,
 		collections = toolbox.toolkit_collections("."),
 	}
 	if !toolbox.formula_build_exe(options, { dir = trame, echo = true }) { return false }
-	return toolbox.run({program, "fetch_d3d12", fmt.temp("-dest:{}/build", root)}, {dir = trame, echo = true})
+	return toolbox.run({program, "fetch_d3d12", fmt.temp("-dest:{}/{}", root, directory)}, {dir = trame, echo = true})
 }
 
-build_windows :: proc(trame, program: string, release: bool, test: bool = false) -> bool {
+build_windows :: proc(trame, program: string, release: bool, test: bool = false, store: []string = nil) -> bool {
 	decoder := fmt.temp("{}.bank.obj", program)
 	defer _ = os.remove(decoder)
 	if !compile_decoder_windows(decoder, release) do return false
@@ -55,7 +62,7 @@ build_windows :: proc(trame, program: string, release: bool, test: bool = false)
 	defer _ = os.remove(output)
 	if !execute({ "clang-cl.exe", "/nologo", "/c", "/MT", "/std:c11",
 			release ?"/O2": "/Od", fmt.temp("/Fo{}", output), "src/audio/native/output_windows.c"}) do return false
-	plan := toolbox.formula_build_plan({
+	options := toolbox.Formula_Build_Options {
 			pkg  = "src",
 			out  = program,
 			root = trame,
@@ -65,11 +72,24 @@ build_windows :: proc(trame, program: string, release: bool, test: bool = false)
 			windows_gui = release,
 			windows_system32 = release,
 			extra_libs       = {decoder, output, "ole32.lib", "avrt.lib"},
-		})
+		}
+	if len(store) != 0 {
+		path := os.absolute_path(STORE_DIR + "/D3D12/D3D12Core.dll.zlib", context.temp_allocator) or { return false }
+		agility, _ := strings.replace_all(path, "\\", "/", context.temp_allocator)
+		options.defines = {store[0], store[1], store[2], store[3], fmt.temp("TRAME_AGILITY_FILE={}", agility)}
+	}
+	plan := toolbox.formula_build_plan(options)
 	resource := fmt.temp("{}.res", plan.obj_path)
 	defer _ = os.remove(plan.obj_path)
 	defer _ = os.remove(resource)
 	if !execute(plan.compile_cmd) do return false
+	defer if len(store) != 0 { _ = os.remove(STORE_READER) }
+	if len(store) != 0 {
+		if !execute({"cl.exe", "/nologo", "/c", "/std:c++20", "/EHsc", "/MT", "/O2",
+				"/Fo" + STORE_READER, fmt.temp("{}/src/store_access/reader_windows.cpp", trame)}) do return false
+		plan.link_cmd = store_msvc_link(plan.link_cmd)
+		if len(plan.link_cmd) == 0 do return false
+	}
 	if !execute({ "rc.exe", "/nologo", "/fo", resource, "tools/ivoiretool/ivoire.rc" }) { return false }
 	link := collections.array_make(string, len(plan.link_cmd) + 1, context.temp_allocator)
 	if collections.append_slice(&link, plan.link_cmd) != nil do return false

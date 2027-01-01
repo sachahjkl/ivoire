@@ -271,8 +271,15 @@ Managed installations keep their stopped policy. Test them separately.
 Release the mutex when polling returns or when the barrier expires, so a regression cannot stall the suite.
 Run the Linux and Windows update tests with the entire application module. Restart shares the shutdown clock and worker with Settings.
 
-For a future Mac App Store build, use Trame's `store_access` reader with the numeric app ID and
-non-consumable product ID from App Store Connect. Keep the bundle ID `software.froment.ivoire`.
+Select one distribution channel at build time. See [Store builds](../../docs/store-build.md).
+The Mac App Store uses the numeric app ID and non-consumable product ID from App Store Connect.
+Keep the bundle ID `software.froment.ivoire`. The Microsoft Store uses the package family and durable add-on ID.
+The store owns updates. Keep the piano's settings and direct licence files intact.
+Only a completed, verified negative read can start a seven-day trial. Isolate that clock in
+`ivoire-app-store` or `ivoire-microsoft-store`. Neither store inherits direct trial records.
+An inactive base licence, a failed read or an identity mismatch cannot start a trial.
+Trame's session owns callbacks. Stop it before closing the settings reply queue.
+Keep the purchase controls on the licence desk. Cancellation and pending approval do not change access.
 Only a verified current entitlement can grant Store access. Refresh it on activation and transaction updates.
 Do not convert it into a permanent local key: refunds must take effect after the next verified read.
 Keep Store purchase and restore actions separate from the direct build's trial, Paddle checkout,

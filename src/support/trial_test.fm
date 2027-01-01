@@ -55,9 +55,9 @@ time :: #import "std:temporal"
 
 		override :: "IVOIRE_TRIAL_DAYS_LEFT"
 		_ = os.unset_env(override)
-		state_folder := platform.user_dir(.State, PROGRAM, context.temp_allocator)
+		state_folder := platform.user_dir(.State, TRIAL_CONFIG.program, context.temp_allocator)
 
-		config_folder := platform.user_dir(.Config, PROGRAM, context.temp_allocator)
+		config_folder := platform.user_dir(.Config, TRIAL_CONFIG.program, context.temp_allocator)
 		if !testing.expect(t, strings.has_prefix(state_folder, dir) && strings.has_prefix(config_folder, dir)) do return
 		paths := [fmt.temp("{}/trial-v1", state_folder), fmt.temp("{}/trial-copy-v1", config_folder)]
 
@@ -81,6 +81,12 @@ time :: #import "std:temporal"
 
 		now   := i64(time.instant_to_unix_nanoseconds(time.instant_now()) / 1_000_000)
 		first := now - 9 * DAY_MS
+		#if product.STORE {
+			testing.expect(t, TRIAL_CONFIG.program != PROGRAM && TRIAL_CONFIG.legacy_days == 0)
+			if !testing.expect(t, write_legacy(paths[0], now, 0)) do return
+			check_worker(t, .Invalid, 0)
+			return
+		}
 
 		for path in paths { if !testing.expect(t, write_legacy(path, now, 0)) do return }
 

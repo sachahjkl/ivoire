@@ -17,6 +17,7 @@ time :: #import "std:temporal"
 #import "trame:platform"
 #import "trame:prefs_page"
 #import "trame:render"
+#import "trame:store_session"
 #import "trame:ui"
 #import "trame:update"
 #import "audio"
@@ -66,6 +67,8 @@ Settings :: struct {
 	scheme:    u32,
 	placement: prefs_page.Placement_Keeper,
 	licence:   prefs_page.Licence,
+	store:     store_session.Session,
+	store_started: bool,
 	theme:     ui.Theme,
 	themes:    prefs_page.Themes_File,
 	shown:     ui.Theme_Shown,
@@ -87,7 +90,7 @@ settings_read :: proc(data: rawptr) {
 	if path := config.string_of(&s.prefs, prefs_page.EMOJI_FONT_PREF); path != "" {
 		font.set_emoji_source(&surface.fonts, path)
 	}
-	s.pending_updater = updates_prepare(s.window, &s.prefs)
+	#if !product.STORE { s.pending_updater = updates_prepare(s.window, &s.prefs) }
 }
 
 settings_read_profile :: proc(s: ^Settings) {
@@ -98,13 +101,14 @@ settings_read_profile :: proc(s: ^Settings) {
 	}
 	defaults.system_title = !INTEGRATED_TITLE
 	defaults.values       = {{prefs_page.LANGUAGE_PREF, "en"}}
-	updates_defaults(&defaults)
+	sets := prefs_page.STANDARD_ALL - {.Keys}
+	#if product.STORE { sets -= {.Update} } else { updates_defaults(&defaults) }
 	s.prefs = config.prefs_make()
-	prefs_page.standard_register(&s.prefs, prefs_page.STANDARD_ALL - {.Keys}, defaults)
+	prefs_page.standard_register(&s.prefs, sets, defaults)
 	#if !INTEGRATED_TITLE {
 		config.entry(&s.prefs, config.ref_of(&s.prefs, prefs_page.SYSTEM_TITLE_PREF)).def.hidden = true
 	}
-	updates_register(&s.prefs)
+	#if !product.STORE { updates_register(&s.prefs) }
 	config.register(&s.prefs, PIANO_PREFS)
 	if s.files.prefs != "" {
 		_, problems := config.load_file(&s.prefs, s.files.prefs, .User)
@@ -242,16 +246,18 @@ settings_loaded :: proc(data: rawptr, _: u64) {
 	} else {
 		_ = prefs_page.user_writer_wake_on(&s.writer, s.window)
 		prefs_page.placement_restore(&s.placement, &s.prefs, s.window)
-		prefs_page.licence_init(&s.licence, &s.state, options)
-
-		for path in os.args[1:] {
-			if licence.is_licence_file(product.LICENCE, path) {
-				prefs_page.licence_install_file(&s.licence, path)
-				s.show_licence = true
+		#if product.STORE {
+			s.store_started = store_session.start(&s.store, &s.state, store_config(s.window))
+		} else {
+			prefs_page.licence_init(&s.licence, &s.state, options)
+			for path in os.args[1:] {
+				if licence.is_licence_file(product.LICENCE, path) {
+					prefs_page.licence_install_file(&s.licence, path)
+					s.show_licence = true
+				}
 			}
+			updates_accept(s.window, &s.prefs, &s.pending_updater)
 		}
-
-		updates_accept(s.window, &s.prefs, &s.pending_updater)
 	}
 	config.watch(&s.prefs, "", settings_changed, nil)
 	settings_instruments(s)
@@ -299,7 +305,7 @@ settings_destroy :: proc(piano_started: bool, deadline: time.Monotonic_Instant) 
 	search_destroy_finish()
 	ui.theme_destroy(&s.theme)
 	if !s.ready do return
-	prefs_page.licence_end(&s.licence)
+	#if !product.STORE { prefs_page.licence_end(&s.licence) }
 	prefs_page.placement_keeper_destroy(&s.placement)
 	prefs_page.themes_file_destroy(&s.themes)
 	settings_release_profile(s)
@@ -310,13 +316,19 @@ settings_poll :: proc() {
 	if ui.posts_pending(&s.state) { ui.drain_posts(&s.state) }
 	if !s.ready do return
 	settings_instruments(s)
-	if prefs_page.licence_registered(&s.licence) {
-		// Keep the receipt on screen when activation ends a blocked trial.
-		if access != .Licensed && access != .Loading && p.screen != .Piano { s.show_licence = true }
-		update_access(.Licensed)
-	} else if s.licence.read {
-		if access == .Loading || access == .Licensed { support.start() }
-		update_access(support.state())
+	#if product.STORE {
+		next := store_state(s)
+		if next == .Licensed && access != .Licensed && access != .Loading && p.screen == .Licence { s.show_licence = true }
+		update_access(next)
+	} else {
+		if prefs_page.licence_registered(&s.licence) {
+			// Keep the receipt on screen when activation ends a blocked trial.
+			if access != .Licensed && access != .Loading && p.screen != .Piano { s.show_licence = true }
+			update_access(.Licensed)
+		} else if s.licence.read {
+			if access == .Loading || access == .Licensed { support.start() }
+			update_access(support.state())
+		}
 	}
 	if s.show_licence && access != .Loading {
 		s.show_licence = false
@@ -407,7 +419,10 @@ settings_boxes :: proc(s: ^Settings) {
 		pages[1].names     = {INSTRUMENT_PREF, NOTE_NAMES_PREF}
 		o.pages = pages[:]
 	}
-	updates_options(&o)
+	#if product.STORE {
+		// The store manages updates. The update page is last in both layouts.
+		o.pages = o.pages[:len(o.pages) - 1]
+	} else { updates_options(&o) }
 	ui.next({width = ui.fill(), height = ui.fill()})
 	prefs_page.build(&s.page, &s.prefs, o)
 }
@@ -518,8 +533,8 @@ test_mac_licence :: proc(s: ^Settings) -> bool {
 		if !render_offscreen(path, MINIMUM_SIZE) do return false
 		logo   := ui.box_find(&s.state, "licence_logo")
 		name   := ui.box_find(&s.state, "licence_name")
-		field  := ui.box_find(&s.state, "licence_key")
-		action := ui.box_find(&s.state, "licence_site")
+		field  := ui.box_find(&s.state, product.STORE ?"store_buy": "licence_key")
+		action := ui.box_find(&s.state, product.STORE ?"store_restore": "licence_site")
 		if logo == nil || name == nil || field == nil || action == nil do return false
 		if logo.rect.max.y > name.rect.min.y || name.rect.max.y > field.rect.min.y || action.rect.max.y > f32(MINIMUM_SIZE.y) do return false
 	}
@@ -589,6 +604,12 @@ test_appearance_save :: proc(s: ^Settings, path: string) -> bool {
 
 test_settings :: proc() -> bool {
 	s := &settings
+	#if product.STORE {
+		// The headless test draws controls without creating a native session.
+		s.store_started = true
+		s.store = {ready = true, status = .Not_Entitled}
+	}
+	defer if product.STORE { s.store_started = false; s.store = {} }
 	#if !INTEGRATED_TITLE {
 		if !config.entry(&s.prefs, config.ref_of(&s.prefs, prefs_page.SYSTEM_TITLE_PREF)).def.hidden do return false
 		if !config.bool_of(&s.prefs, prefs_page.SYSTEM_TITLE_PREF) do return false
@@ -640,6 +661,21 @@ test_settings :: proc() -> bool {
 	if !p.in_french || i18n.tr("Settings") != "Réglages" do return false
 	render_piano(MINIMUM_SIZE, layout, false, settings_events = {{kind = .Key_Press, key = .Comma, mods = {.Ctrl}}})
 	if p.screen != .Piano do return false
+	#if product.STORE {
+		activate(.Licence, 0)
+		render_piano(MINIMUM_SIZE, layout, false)
+		for name in ["store_buy", "store_restore"] {
+			control := ui.box_find(&s.state, name)
+			if control == nil || control.a11y == nil || control.a11y.role != .Button {
+				_ = os.write_standard_error(fmt.temp("Ivoire: missing Store button {}.\n", name))
+				return false
+			}
+		}
+		for name in ["licence_file", "licence_register", "licence_key", "licence_site"] {
+			if ui.box_find(&s.state, name) != nil do return false
+		}
+		return true
+	}
 	test_licence_desk(s, layout)
 	activate(.Licence, 0)
 	render_piano(MINIMUM_SIZE, layout, false)

@@ -252,6 +252,29 @@ main :: proc() {
 	}
 	trame := os.get_env("TRAME", context.temp_allocator)
 	if trame == "" { trame = "ext/trame" }
+	if args[0] == "build-store" {
+		if len(args) != 1 {
+			_ = os.write_standard_error("Usage : ivoiretool build-store\n")
+			os.exit(2)
+		}
+		#if target.OS == .Darwin || target.OS == .Windows {
+			defines, ok := store_defines()
+			if !ok do os.exit(1)
+			if err := os.make_directory_all(STORE_DIR); err != .None {
+				_ = os.write_standard_error(fmt.temp("{} : création impossible ({}).\n", STORE_DIR, err))
+				os.exit(1)
+			}
+			#if target.OS == .Darwin {
+				if !build_app(trame, release = true, store = defines) do os.exit(1)
+			} else {
+				if !build_store_windows(trame, defines) do os.exit(1)
+			}
+		} else {
+			_ = os.write_standard_error("La commande build-store exige macOS ou Windows.\n")
+			os.exit(1)
+		}
+		return
+	}
 	#if target.OS == .Darwin {
 		if !run_darwin(trame, args) { os.exit(1) }
 		return

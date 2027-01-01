@@ -59,7 +59,7 @@ updates_options :: proc(o: ^prefs_page.Page_Options) {
 }
 
 updates_prepare :: proc(window: ^platform.Window, prefs: ^config.Prefs) -> ^update.Updater {
-	if product.DEVELOPMENT || update.PLATFORM == "" || product.UPDATE.public_key == "" do return nil
+	if product.STORE || product.DEVELOPMENT || update.PLATFORM == "" || product.UPDATE.public_key == "" do return nil
 	folder, _ := prefs_page.update_source(prefs)
 	return update.updater_start({
 			product = product.UPDATE, current = product.VERSION, channel = product.UPDATE_CHANNEL,
