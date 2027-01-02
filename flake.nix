@@ -7,11 +7,11 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     formula = {
-      url = "github:sachahjkl/formula/9dc9b27d3964f7239772963608ceda3f87ff2b80";
+      url = "github:sachahjkl/formula/c8aeda49ea502e5941451ae32880e843396f796e";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     trame = {
-      url = "github:sachahjkl/trame/7dbd46ace989dd83a7880b2dd8a78c518fd76f63";
+      url = "github:sachahjkl/trame/bee6d6f51ac2521d8774c41202df86b136c6a105";
       inputs = {
         nixpkgs.follows = "nixpkgs";
         formula.follows = "formula";
