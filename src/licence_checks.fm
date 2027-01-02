@@ -1,0 +1,180 @@
+#module main
+
+#import "std:memory"
+#import "std:os"
+#import "std:strings"
+#import "trame:i18n"
+#import "trame:licence"
+#import "trame:platform"
+#import "trame:prefs_page"
+#import "trame:signing"
+#import "trame:ui"
+#import "product"
+
+// The picker hook only supplies a path. The production callback opens and verifies the file.
+licence_test_file: string
+
+test_licence_changes :: proc(s: ^Settings) {
+	l       := &s.licence
+	options := l.options
+	prefs_page.licence_end(l)
+	dir, dir_err := os.make_directory_temp("", "ivoire-licence-*", context.allocator)
+	assert(dir_err == .None)
+	defer memory.free(dir)
+	defer _ = os.remove_all(dir)
+	active_path, active_err := strings.concatenate({dir, "/active.ivoirelicence"})
+	assert(active_err == .None)
+	defer memory.free(active_path)
+	path, path_err := strings.concatenate({dir, "/replacement.ivoirelicence"})
+	assert(path_err == .None)
+	defer memory.free(path)
+
+	seed := [32]u8 {1, 2, 3}
+	public_key, public_ok := signing.public_key_of(seed)
+	assert(public_ok)
+	defer memory.free(public_key)
+	original, original_ok := licence.sign(product.LICENCE, seed,
+		{edition = product.SUPPORTER, name = "Original", date = "2026-12-01", order = "TEST-1"})
+	pasted, pasted_ok := licence.sign(product.LICENCE, seed,
+		{edition = product.SUPPORTER, name = "Pasted", date = "2026-12-02", order = "TEST-2"})
+	file_key, file_ok := licence.sign(product.LICENCE, seed,
+		{edition = product.SUPPORTER, name = "File", date = "2026-12-03", order = "TEST-3"})
+	assert(original_ok && pasted_ok && file_ok)
+	defer memory.free(original)
+	defer memory.free(pasted)
+	defer memory.free(file_key)
+
+	options.store.public_key = public_key
+	options.store.memory     = false
+	options.store.path       = active_path
+	prefs_page.licence_init(l, &s.state, options)
+	defer prefs_page.licence_end(l)
+	wait_for_licence(s)
+	prefs_page.licence_install_key(l, original)
+	wait_for_licence(s)
+	assert(prefs_page.licence_registered(l) && l.status.licence.name == "Original")
+
+	previous_access := access
+	defer access = previous_access
+	settings_poll()
+	assert(access == .Licensed)
+	activate(.Licence, 0)
+	ui.set_licence_card_flat(&s.state, true)
+	build_settings(MINIMUM_SIZE, nil)
+	#if MAC_PIANO {
+		assert(ui.box_find(&s.state, "licence_receipt") != nil)
+		assert(!ui.licence_card_look(&s.state, "licence_card").found)
+	} else {
+		assert(ui.licence_card_look(&s.state, "licence_card").found)
+	}
+	assert(ui.box_find(&s.state, "licence_key") == nil)
+	assert(ui.box_find(&s.state, "licence_site") == nil)
+
+	test_licence_click(s, "licence_change")
+	assert(s.change_licence, "Change licence opens the replacement form")
+	assert(ui.focus_key_of(&s.state) == ui.box_find(&s.state, "licence_key").key, "Focus enters the replacement key")
+	ui.line_edit_set(&l.key, "invalid replacement")
+	build_settings(MINIMUM_SIZE, {{kind = .Key_Press, key = .Return}})
+	assert(l.busy && l.status.licence.name == "Original")
+	wait_for_licence(s)
+	settings_poll()
+	assert(s.change_licence && l.problem != "" && l.status.licence.name == "Original" && access == .Licensed)
+	test_licence_narrow(s)
+	test_licence_click(s, "licence_cancel_change")
+	assert(!s.change_licence, "Cancel closes the replacement form")
+	assert(l.problem == "" && ui.line_edit_string(&l.key) == "")
+
+	test_licence_click(s, "licence_change")
+	ui.line_edit_set(&l.key, pasted)
+	build_settings(MINIMUM_SIZE, {{kind = .Key_Press, key = .Return}})
+	assert(l.busy && l.status.licence.name == "Original")
+	wait_for_licence(s)
+	build_settings(MINIMUM_SIZE, nil)
+	assert(!s.change_licence && l.notice != "" && l.status.licence.name == "Pasted")
+
+	previous_hook := platform.dialog_test_hook
+	platform.dialog_test_hook = proc(_: int, d: platform.File_Dialog, allocator: Allocator) -> platform.Dialog_Result {
+		assert(len(d.filters) == 1 && d.filters[0].patterns[0] == "*.ivoirelicence")
+		if licence_test_file == "" do return { status = .Cancelled }
+		return platform.dialog_result_clone({status = .Chosen, paths = {licence_test_file}}, allocator)
+	}
+	defer {
+		platform.dialog_test_hook = previous_hook
+		licence_test_file         = ""
+	}
+
+	test_licence_click(s, "licence_change")
+	test_licence_click(s, "licence_file")
+	wait_for_licence(s)
+	assert(s.change_licence && l.problem == "" && l.status.licence.name == "Pasted")
+	licence_test_file = path
+	test_licence_click(s, "licence_file")
+	wait_for_licence(s)
+	settings_poll()
+	assert(s.change_licence && l.problem != "" && l.status.licence.name == "Pasted" && access == .Licensed)
+	assert(os.write_entire_file(path, transmute([]u8) file_key) == .None)
+	test_licence_click(s, "licence_file")
+	wait_for_licence(s)
+	build_settings(MINIMUM_SIZE, nil)
+	assert(!s.change_licence && l.notice != "" && l.status.licence.name == "File")
+
+	test_licence_click(s, "licence_remove")
+	assert(l.confirm && !l.busy && l.status.licence.name == "File")
+	remove := ui.box_find(&s.state, "licence_remove")
+	assert(remove != nil && ui.box_find(&s.state, "t", i18n.tr("Confirm removal"), within = remove) != nil)
+	test_licence_click(s, "licence_cancel_remove")
+	assert(!l.confirm && l.status.licence.name == "File")
+	test_licence_click(s, "licence_remove")
+	build_settings(MINIMUM_SIZE, {{kind = .Key_Press, key = .Escape}})
+	assert(p.screen == .Licence && !l.confirm && l.status.licence.name == "File")
+	test_licence_click(s, "licence_remove")
+	test_licence_click(s, "licence_remove")
+	wait_for_licence(s)
+	assert(!l.status.stored && !l.status.registered && !l.confirm && !os.exists(active_path))
+	build_settings(MINIMUM_SIZE, {{kind = .Key_Press, key = .Escape}})
+}
+
+test_licence_click :: proc(s: ^Settings, id: string) {
+	build_settings(MINIMUM_SIZE, nil)
+	control := ui.box_find(&s.state, id)
+	assert(control != nil && control.a11y != nil && control.a11y.role == .Button)
+	assert(.Disabled not_in control.flags, id)
+	scroll := ui.box_find(&s.state, "licence_scroll")
+	assert(scroll != nil)
+	if control.rect.max.y > scroll.rect.max.y || control.rect.min.y < scroll.rect.min.y {
+		center := (control.rect.min.y + control.rect.max.y) * 0.5
+		ui.view_jump(scroll, scroll.view_off.y + center - (scroll.rect.min.y + scroll.rect.max.y) * 0.5)
+		build_settings(MINIMUM_SIZE, nil)
+		control = ui.box_find(&s.state, id)
+		scroll  = ui.box_find(&s.state, "licence_scroll")
+	}
+	pos := (control.rect.min + control.rect.max) * 0.5
+	assert(pos.y > scroll.rect.min.y && pos.y < scroll.rect.max.y, id)
+	build_settings(MINIMUM_SIZE, {
+			{kind = .Mouse_Press, .pos, button = .Left, buttons = {.Left}},
+			{kind = .Mouse_Release, .pos, button = .Left},
+		})
+	build_settings(MINIMUM_SIZE, nil)
+}
+
+test_licence_narrow :: proc(s: ^Settings) {
+	narrow := [2]int {440, MINIMUM_SIZE.y}
+	build_settings(narrow, nil)
+	build_settings(narrow, nil)
+	field   := ui.box_find(&s.state, "licence_key")
+	problem := ui.box_find(&s.state, "licence_problem")
+	assert(field != nil && problem != nil)
+	assert(problem.rect.min.y > field.rect.max.y)
+	register := ui.box_find(&s.state, "licence_register")
+	file     := ui.box_find(&s.state, "licence_file")
+	assert(register != nil && file != nil && file.rect.min.y > register.rect.min.y)
+
+	for id in ["licence_register", "licence_file", "licence_cancel_change"] {
+		button := ui.box_find(&s.state, id)
+		assert(button != nil && button.a11y != nil && button.a11y.role == .Button)
+		assert(button.rect.min.x >= field.rect.min.x && button.rect.max.x <= field.rect.max.x)
+		assert(problem.rect.min.y > button.rect.max.y)
+	}
+
+	build_settings(MINIMUM_SIZE, nil)
+}

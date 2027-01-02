@@ -132,8 +132,17 @@ fr Ivoire vérifie ta clé hors ligne.
 en Remove the licence
 fr Retirer la licence
 
-en Click again to remove the licence
-fr Clique à nouveau pour retirer la licence
+en Confirm removal
+fr Confirmer le retrait
+
+en Change licence
+fr Changer de licence
+
+en Replace licence
+fr Remplacer la licence
+
+en Your current licence stays active until the replacement is verified and saved.
+fr Ta licence actuelle reste active jusqu’à la vérification et à l’enregistrement de la nouvelle licence.
 
 en Reading the licence…
 fr Lecture de la licence…

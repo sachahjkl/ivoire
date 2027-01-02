@@ -121,7 +121,8 @@ activate :: proc(a: Action, v: int) {
 	case .Settings, .Licence:
 		blur()
 		hit_count = 0
-		p.screen  = a == .Licence ? .Licence: .Settings
+		if p.screen == .Licence && a == .Settings { licence_reset_draft(&settings) }
+		p.screen = a == .Licence ? .Licence: .Settings
 		settings.focus_key = a == .Licence
 	case .Ports:
 		halt()

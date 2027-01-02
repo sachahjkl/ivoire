@@ -152,7 +152,10 @@ If you started a 30-day trial before updating, you keep its original end date.
 After the trial, open a valid `.ivoirelicence` file with Ivoire to keep playing.
 Ivoire checks the licence offline. A personal, perpetual licence costs €29 including tax.
 [Download Ivoire](https://ivoire.froment.software/#atelier) or [buy a licence](https://ivoire.froment.software/pricing/).
-To activate Ivoire, open **Settings → License**. Choose the downloaded file or paste the key.
+Press **Ctrl+L** to open the licence desk. Choose the downloaded file or paste the key.
+To replace a licence, select **Change licence**. Your current licence stays active until Ivoire verifies and saves the replacement.
+To remove the licence from this computer, select **Remove the licence**, then **Confirm removal**.
+Select **Cancel** or press **Escape** to keep it.
 
 ## Development
 

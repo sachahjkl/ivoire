@@ -1,5 +1,7 @@
 #module main
 
+fmt :: #import "std:format"
+#import "std:memory"
 #import "std:strings"
 #import "trame:licence"
 #import "trame:platform"
@@ -10,6 +12,18 @@
 #import "trame:ui"
 #import "product"
 
+licence_reset_draft :: proc(s: ^Settings) {
+	ui.task_cancel(&s.licence_choice)
+	if s.change_licence && !s.licence.busy {
+		memory.free(s.licence.problem)
+		s.licence.problem = ""
+	}
+	s.change_licence  = false
+	s.licence.confirm = false
+	s.focus_key       = false
+	ui.line_edit_wipe(&s.licence.key)
+}
+
 licence_controls :: proc(s: ^Settings, em: f32) {
 	#if product.STORE { store_controls(s); return }
 	l := &s.licence
@@ -17,7 +31,10 @@ licence_controls :: proc(s: ^Settings, em: f32) {
 		ui.label(i18n.tr("Reading the licence…"))
 		return
 	}
-	if prefs_page.licence_registered(l) {
+	registered := prefs_page.licence_registered(l)
+	// Only a successful install reports a notice while the replacement form is open.
+	if s.change_licence && registered && !l.busy && l.notice != "" { licence_reset_draft(s) }
+	if registered {
 		receipt := l.status.licence
 		#if MAC_PIANO {
 			ui.next({width = ui.fill(), height = ui.children_sum()})
@@ -35,59 +52,93 @@ licence_controls :: proc(s: ^Settings, em: f32) {
 					logo = l.options.logo, back_line = "IVOIRE · FROMENT SOFTWARE",
 				})
 		}
-	} else {
-		if l.status.stored {
-			if ui.tags("bad") { ui.paragraph(licence.error_text(l.status.err)) }
-		}
-		ui.next({width = ui.fill(), height = ui.px(em * 2.8)})
-		if s.focus_key {
-			ui.focus_next_field()
-			s.focus_key = false
-		}
-		edit := ui.line_edit("###licence_key", &l.key, {
-				placeholder = i18n.tr("Paste a licence key"), placeholder_focused = true,
-			})
-		key := strings.trim_space(ui.line_edit_string(&l.key))
-		ui.space(ui.ITEM_GAP)
-		ui.next({width = ui.fill(), height = ui.children_sum(), flags = {.Wrap}, gap = {em * 0.6, em * 0.6}})
-		if ui.row(.Center, id = "###licence_actions") {
-			register := ui.button("licence_register", i18n.tr("Activate"), lucide.KEY_ROUND,
-				{icon_font = ui.lucide_icons(), intent = .Primary, disabled = l.busy || key == ""})
-			if (register.clicked || edit.committed) && !l.busy && key != "" { prefs_page.licence_install_key(l, key) }
-			if ui.button("licence_file", i18n.tr("Choose a licence file…"), lucide.FOLDER_OPEN,
-				{icon_font = ui.lucide_icons(), disabled = l.busy}).clicked {
-				dialog      := licence.file_dialog(product.LICENCE, i18n.tr("Choose a licence file"), i18n.tr("Ivoire License"))
-				dialog.owner = s.window
-				ui.file_dialog(&s.state, .Open, dialog, proc(result: platform.Dialog_Result, user: rawptr) {
-						if result.status == .Chosen && len(result.paths) > 0 {
-							prefs_page.licence_install_file((^prefs_page.Licence)(user), result.paths[0])
-						}
-					}, l)
-			}
-		}
 	}
-	if l.status.stored || l.status.registered {
+	if registered && s.change_licence {
 		ui.space(ui.ITEM_GAP)
-		words := l.confirm ?i18n.tr("Click again to remove the licence"): i18n.tr("Remove the licence")
-		if ui.button("licence_remove", words, lucide.TRASH_2, { icon_font = ui.lucide_icons(), intent = .Danger, disabled = l.busy }).clicked {
-			if l.confirm { prefs_page.licence_remove(l) } else { l.confirm = true }
-		}
-		if l.confirm && ui.key_press(.Escape) { l.confirm = false }
+		ui.next({width = ui.fill(), text_pad = 0})
+		ui.paragraph(i18n.tr("Your current licence stays active until the replacement is verified and saved."))
+		ui.space(ui.ITEM_GAP)
 	}
-	if l.problem != "" {
+	if !registered || s.change_licence { licence_entry(s, em) }
+
+	problem := l.problem
+	if problem == "" && l.status.stored && !registered { problem = licence.error_text(l.status.err) }
+	if problem != "" {
 		ui.space(ui.ITEM_GAP)
-		if ui.tags("bad") { ui.paragraph(l.problem) }
+		if ui.tags("bad") {
+			ui.next({width = ui.fill(), text_pad = 0})
+			ui.paragraph(fmt.temp("{}###licence_problem", problem))
+		}
 	} else if l.notice != "" {
 		ui.space(ui.ITEM_GAP)
-		if ui.tags("good") { ui.paragraph(l.notice) }
+		if ui.tags("good") {
+			ui.next({width = ui.fill(), text_pad = 0})
+			ui.paragraph(fmt.temp("{}###licence_notice", l.notice))
+		}
 	}
-	if !l.status.registered {
+
+	if !s.change_licence && (registered || l.status.stored) {
+		ui.space(ui.ITEM_GAP)
+		ui.next({width = ui.fill(), height = ui.children_sum(), flags = {.Wrap}, gap = {em * 0.6, em * 0.6}})
+		if ui.row(.Center, id = "###licence_manage") {
+			if registered && ui.button("licence_change", i18n.tr("Change licence"), lucide.KEY_ROUND,
+				{icon_font = ui.lucide_icons(), disabled = l.busy || l.confirm}).clicked {
+				memory.free(l.problem)
+				memory.free(l.notice)
+				l.problem, l.notice = "", ""
+				s.change_licence, s.focus_key = true, true
+			}
+			words := l.confirm ?i18n.tr("Confirm removal"): i18n.tr("Remove the licence")
+			if ui.button("licence_remove", words, lucide.TRASH_2,
+				{icon_font = ui.lucide_icons(), intent = .Danger, disabled = l.busy}).clicked {
+				if l.confirm { prefs_page.licence_remove(l) } else { l.confirm = true }
+			}
+			if l.confirm && ui.button("licence_cancel_remove", i18n.tr("Cancel"),
+				o = {face = .Ghost, disabled = l.busy}).clicked {l.confirm = false}
+		}
+	}
+	if !registered {
 		ui.space(ui.GROUP_GAP)
 		ui.next({width = ui.fill(), text_pad = 0})
 		ui.paragraph(i18n.tr("Ivoire checks your key offline."))
 		ui.space(ui.ITEM_GAP)
 		if ui.button("licence_site", i18n.tr("Get a licence"), lucide.EXTERNAL_LINK,
 			{icon_font = ui.lucide_icons(), face = .Ghost}).clicked {ui.open(product.SITE_URL, .Url)}
+	}
+}
+
+licence_entry :: proc(s: ^Settings, em: f32) {
+	l    := &s.licence
+	busy := l.busy || l.confirm || ui.task_pending(&s.licence_choice)
+	ui.next({width = ui.fill(), height = ui.px(em * 2.8)})
+	if s.focus_key {
+		ui.focus_next_field()
+		s.focus_key = false
+	}
+	edit := ui.line_edit("###licence_key", &l.key, {
+			kind = busy ? .Read_Only: .Plain,
+			placeholder = i18n.tr("Paste a licence key"), placeholder_focused = true,
+		})
+	key := strings.trim_space(ui.line_edit_string(&l.key))
+	ui.space(ui.ITEM_GAP)
+	ui.next({width = ui.fill(), height = ui.children_sum(), flags = {.Wrap}, gap = {em * 0.6, em * 0.6}})
+	if ui.row(.Center, id = "###licence_actions") {
+		action := s.change_licence ?i18n.tr("Replace licence"): i18n.tr("Activate")
+		register := ui.button("licence_register", action, lucide.KEY_ROUND,
+			{icon_font = ui.lucide_icons(), intent = .Primary, disabled = busy || key == ""})
+		if (register.clicked || edit.committed) && !busy && key != "" { prefs_page.licence_install_key(l, key) }
+		if ui.button("licence_file", i18n.tr("Choose a licence file…"), lucide.FOLDER_OPEN,
+			{icon_font = ui.lucide_icons(), disabled = busy || l.busy}).clicked {
+			dialog      := licence.file_dialog(product.LICENCE, i18n.tr("Choose a licence file"), i18n.tr("Ivoire License"))
+			dialog.owner = s.window
+			ui.file_dialog(&s.state, .Open, dialog, proc(result: platform.Dialog_Result, user: rawptr) {
+					if result.status == .Chosen && len(result.paths) > 0 {
+						prefs_page.licence_install_file((^prefs_page.Licence)(user), result.paths[0])
+					}
+				}, l, slot = &s.licence_choice)
+		}
+		if s.change_licence && ui.button("licence_cancel_change", i18n.tr("Cancel"),
+			o = {face = .Ghost, disabled = busy || l.busy}).clicked {licence_reset_draft(s)}
 	}
 }
 

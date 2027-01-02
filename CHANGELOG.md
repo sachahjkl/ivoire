@@ -2,6 +2,11 @@
 
 This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and semantic versioning.
 
+## [0.5.1] - 2027-01-02 11:53
+
+### Added
+- **Change licence.** Replace an active licence from a key or file. A failed replacement keeps your licence active. Cancel removal before you confirm it.
+
 ## [0.5.0] - 2027-01-01 12:35
 
 ### Added
@@ -184,6 +189,7 @@ The Songbook identifies chord studies, adaptations and written melodies. Chord s
 - **Songbook phrasing.** Search results put imported charts before short exercises. Imported changes follow the bar and meter. Shared chord tones can ring across changes. The right-hand study varies with the harmony.
 - **Space now toggles Sustain.** Tap Space again or click the switch to release the pedal. A blue line marks notes that the pedal holds.
 
+[0.5.1]: https://github.com/sachahjkl/ivoire/releases/tag/v0.5.1
 [0.5.0]: https://github.com/sachahjkl/ivoire/releases/tag/v0.5.0
 [0.4.1]: https://github.com/sachahjkl/ivoire/releases/tag/v0.4.1
 [0.4.0]: https://github.com/sachahjkl/ivoire/releases/tag/v0.4.0

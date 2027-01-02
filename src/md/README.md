@@ -176,6 +176,12 @@ Trame owns the offline clock and records. Keep the same program folder and both 
 `trial-v1` in the state directory and `trial-copy-v1` in the configuration directory.
 Use the legacy term only for records that predate stored durations.
 A verified licence takes priority. Wait for the licence check before starting a trial.
+Keep the current receipt visible while the player enters a replacement key or chooses a file.
+Use the same Trame workers for activation and replacement. They verify the candidate before
+writing it. A failed replacement leaves the current licence and access intact.
+Show errors below the form actions. Keep replacement separate from removal.
+Arm removal with one click and commit it with a second click. Cancel or Escape disarms it.
+Leaving the desk discards the draft and disarms removal.
 Show the remaining days from the record so the interface respects both terms.
 Check the first launch and the latest observed time on a worker. Reject damaged records
 and clock rollback. Use elapsed time as a floor while the program runs. A local trial cannot

@@ -78,6 +78,9 @@ Settings :: struct {
 	note_names:        bool,
 	last_frame:        int,
 	ready, closing, focus_key, show_licence, write_failed: bool,
+
+	change_licence: bool,
+	licence_choice: ui.Task_Slot,
 }
 
 settings: Settings
@@ -295,6 +298,7 @@ settings_init :: proc(window: ^platform.Window) -> bool {
 settings_destroy :: proc(piano_started: bool, deadline: time.Monotonic_Instant) {
 	s := &settings
 	ui.task_cancel(&search.paste_task)
+	ui.task_cancel(&s.licence_choice)
 	if piano_started { audio.stop() }
 	if !settings_drain(s, &search.state, deadline, &updates.restart, piano_started, save_settings = !headless && s.ready) {
 		os.exit(time.monotonic_now() >= deadline ?SHUTDOWN_EXPIRED_EXIT: 1)
@@ -350,11 +354,18 @@ settings_hide_page :: proc() {
 }
 
 settings_boxes :: proc(s: ^Settings) {
-	desk      := p.screen == .Licence
-	can_leave := !play_blocked() && !ui.file_dialog_shown(&s.state)
-	escape := can_leave && (desk ?
-		!s.licence.confirm && ui.key_press(.Escape): prefs_page.escape_leaves(&s.page))
-	leave := escape || ui.key_press(desk ? .L: .Comma, {.Ctrl})
+	desk         := p.screen == .Licence
+	dialog       := ui.file_dialog_shown(&s.state) || ui.task_pending(&s.licence_choice)
+	can_leave    := !play_blocked() && !dialog
+	desk_escape  := desk && !dialog && ui.key_press(.Escape)
+	edit_licence := s.licence.confirm || s.change_licence
+	if desk_escape && !s.licence.busy {
+		if s.licence.confirm {
+			s.licence.confirm = false
+		} else if s.change_licence { licence_reset_draft(s) }
+	}
+	escape := can_leave && (desk ?desk_escape && !edit_licence: prefs_page.escape_leaves(&s.page))
+	leave  := escape || ui.key_press(desk ? .L: .Comma, {.Ctrl})
 	#if MAC_PIANO {
 		// AppKit owns the caption. Keep navigation in the content area.
 		ui.next({width = ui.fill(), height = ui.px(ui.font_size() * 3.2)})
@@ -398,8 +409,7 @@ settings_boxes :: proc(s: ^Settings) {
 	}
 	if leave && can_leave {
 		if desk || !escape { prefs_page.leave(&s.page) }
-		s.licence.confirm = false
-		ui.line_edit_wipe(&s.licence.key)
+		licence_reset_draft(s)
 		p.screen = .Piano
 		// Keep the last complete page layout for the first frame after reopening Settings.
 		if desk do return
@@ -498,12 +508,12 @@ test_licence_desk :: proc(s: ^Settings, layout: Layout) {
 wait_for_licence :: proc(s: ^Settings) {
 	deadline := now_ms() + 5000
 
-	for s.licence.busy && now_ms() < deadline {
+	for (s.licence.busy || ui.task_pending(&s.licence_choice)) && now_ms() < deadline {
 		if ui.posts_pending(&s.state) { ui.drain_posts(&s.state) }
 		threads.yield()
 	}
 
-	assert(!s.licence.busy && s.licence.read)
+	assert(!s.licence.busy && !ui.task_pending(&s.licence_choice) && s.licence.read)
 }
 
 test_mac_licence :: proc(s: ^Settings) -> bool {
@@ -675,27 +685,14 @@ test_settings :: proc() -> bool {
 			}
 		}
 
-		for name in ["licence_file", "licence_register", "licence_key", "licence_site"] {
+		for name in ["licence_file", "licence_register", "licence_key", "licence_site", "licence_change", "licence_remove"] {
 			if ui.box_find(&s.state, name) != nil do return false
 		}
 
 		return true
 	}
 	test_licence_desk(s, layout)
-	activate(.Licence, 0)
-	render_piano(MINIMUM_SIZE, layout, false)
-	if ui.licence_card_look(&s.state, "licence_card").found do return false
-	ui.set_licence_card_flat(&s.state, true)
-	s.licence.status = {registered = true, licence = {name = "Test", edition = product.SUPPORTER}}
-	render_piano(MINIMUM_SIZE, layout, false)
-	s.licence.status = {}
-	#if MAC_PIANO {
-		if ui.box_find(&s.state, "licence_receipt") == nil do return false
-		if ui.licence_card_look(&s.state, "licence_card").found do return false
-	} else {
-		if !ui.licence_card_look(&s.state, "licence_card").found do return false
-	}
-	render_piano(MINIMUM_SIZE, layout, false, settings_events = {{kind = .Key_Press, key = .Escape}})
+	test_licence_changes(s)
 	return p.screen == .Piano
 }
 
